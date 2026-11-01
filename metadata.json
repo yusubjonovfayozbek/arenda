@@ -1,0 +1,8 @@
+{
+  "name": "Arenda - Onlayn Ijara va Arenda Platformasi",
+  "description": "Texnika va jihozlar arendasi, xavfsiz autentifikatsiya, zalog va qaytarish muddatlari nazorati",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,77 @@
+import prisma from '@/lib/prisma'
+import { NextRequest, NextResponse } from 'next/server'
+
+export async function GET(req: Request) {
+   try {
+      const products = await prisma.product.findMany({
+         include: {
+            brand: true,
+            categories: true,
+         },
+      })
+
+      return NextResponse.json(products)
+   } catch (error) {
+      console.error('[PRODUCT_GET]', error)
+      return new NextResponse('Internal error', { status: 500 })
+   }
+}
+
+export async function POST(req: NextRequest) {
+   try {
+      const body = await req.json().catch(() => ({}))
+      const {
+         title,
+         price,
+         discount,
+         deposit,
+         stock,
+         description,
+         images,
+         brandId,
+         isFeatured,
+      } = body
+
+      if (!title || !price) {
+         return NextResponse.json(
+            { error: 'Mahsulot nomi va narxi kiritilishi shart' },
+            { status: 400 }
+         )
+      }
+
+      const calculatedDeposit = Number(deposit) || Number(price) * 0.5
+
+      const product = await prisma.product.create({
+         data: {
+            title: String(title).trim(),
+            price: Number(price),
+            discount: Number(discount) || 0,
+            deposit: calculatedDeposit,
+            metadata: {
+               deposit: calculatedDeposit,
+            },
+            stock: Number(stock) || 1,
+            description: String(description || '').trim(),
+            images: Array.isArray(images) && images.length > 0 ? images : [
+               'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop&q=80',
+            ],
+            brandId: brandId || undefined,
+            isFeatured: Boolean(isFeatured),
+            isAvailable: true,
+            isPhysical: true,
+         },
+      })
+
+      return NextResponse.json({
+         status: 'success',
+         message: 'Yangi arenda mahsuloti muvaffaqiyatli qo‘shildi',
+         product,
+      })
+   } catch (error: any) {
+      console.error('[PRODUCT_POST]', error)
+      return NextResponse.json(
+         { error: error?.message || 'Mahsulot qo‘shishda xatolik yuz berdi' },
+         { status: 500 }
+      )
+   }
+}

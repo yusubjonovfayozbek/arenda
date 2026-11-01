@@ -1,0 +1,574 @@
+// Prisma client wrapper with in-memory fallback
+
+// In-memory fallback mock dataset
+const categoriesData = [
+   { id: 'cat_electronics', title: 'Electronics', description: 'Gadgets and electronic devices', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_clothing', title: 'Clothing', description: 'Apparel and fashion wear', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_books', title: 'Books', description: 'Books and literature', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_home', title: 'Home & Kitchen', description: 'Home appliances and decor', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_toys', title: 'Toys', description: 'Toys and games', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_jewelery', title: 'Jewelery', description: 'Precious items and jewelry', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+   { id: 'cat_accessories', title: 'Accessories', description: 'Everyday accessories', createdAt: new Date('2023-01-01'), updatedAt: new Date('2023-01-01') },
+]
+
+const brandsData = [
+   { id: 'brand_bkid', title: 'BKID', description: 'Design studio accessories', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_bo', title: 'Bang and Olufsen', description: 'High-end audio products', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_at', title: 'Audio Technica', description: 'Audio equipment specialist', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_monocle', title: 'Monocle', description: 'Lifestyle footwear and apparel', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_zone2', title: 'Zone2', description: 'Watches and timepieces', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_ch', title: 'Carl Hauser', description: 'Minimalist industrial technology', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+   { id: 'brand_bright', title: 'Bright', description: 'Vibrant protective gear', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png', products: [] },
+]
+
+const bannersData = [
+   {
+      id: 'banner_1',
+      label: 'Special Offer',
+      image: 'https://marketplace.canva.com/EAFgoIbXL34/1/0/1600w/canva-beige-minimalist-mother%27s-day-sale-promotional-banner-YpclZeIn87Q.jpg',
+      createdAt: new Date('2023-01-01'),
+      updatedAt: new Date('2023-01-01'),
+      categories: [categoriesData[0]],
+   },
+   {
+      id: 'banner_2',
+      label: 'Sound & Living',
+      image: 'https://globaltv.es/wp-content/uploads/2022/10/bang-olufsen-salon.webp',
+      createdAt: new Date('2023-01-02'),
+      updatedAt: new Date('2023-01-02'),
+      categories: [categoriesData[0]],
+   },
+   {
+      id: 'banner_3',
+      label: 'Summer Collection',
+      image: 'https://marketplace.canva.com/EAFhXw50O8Q/1/0/1600w/canva-beige-minimalist-fashion-collection-photo-collage-banner-VTuOcmKhSd4.jpg',
+      createdAt: new Date('2023-01-03'),
+      updatedAt: new Date('2023-01-03'),
+      categories: [categoriesData[1]],
+   },
+   {
+      id: 'banner_4',
+      label: 'Featured Products',
+      image: 'https://marketplace.canva.com/EAFOMzwkPtk/1/0/1600w/canva-chic-website-homepage-fashion-collage-banner-QtOtaBX5FCE.jpg',
+      createdAt: new Date('2023-01-04'),
+      updatedAt: new Date('2023-01-04'),
+      categories: [categoriesData[6]],
+   },
+]
+
+const authorData = {
+   id: 'author_1',
+   name: 'Amirhossein Mohammadi',
+   email: 'sesto@post.com',
+   phone: '+123456789',
+   avatar: 'https://avatars.githubusercontent.com/u/10000000?v=4',
+   createdAt: new Date('2023-01-01'),
+   updatedAt: new Date('2023-01-01'),
+}
+
+const blogsData = [
+   {
+      slug: 'how-can-ai',
+      title: 'How can AI be used to generate revenue in the cryptocurrency space',
+      description: 'In this article, we explore how decentralized organizations leverage AI tools to automate workflows and optimize returns.',
+      image: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
+      categories: ['technology', 'architecture'],
+      keywords: ['ai', 'crypto', 'technology'],
+      content: "In this blog post we will explore how AI can be used to generate revenue in the digital commerce space.\n\n### Automation at Scale\nModern tools allow organizations to scale operations without proportional cost increases.\n\n### Future Outlook\nIntegrated systems will continue to evolve.",
+      authorId: authorData.id,
+      author: authorData,
+      createdAt: new Date('2023-03-01'),
+      updatedAt: new Date('2023-03-01'),
+   },
+   {
+      slug: 'how-ai-generated',
+      title: 'How AI-Generated Content Will Impact the Future of Architectural Engineering',
+      description: 'Discover how computer vision and diffusion models are revolutionizing modern product design and structure evaluation.',
+      image: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80',
+      categories: ['technology', 'design'],
+      keywords: ['design', 'architecture', 'engineering'],
+      content: "Architectural engineering has always adapted to new drafting methodologies.\n\n### Precision Modeling\nModern generative algorithms assist architects with structural analysis and lighting simulations.",
+      authorId: authorData.id,
+      author: authorData,
+      createdAt: new Date('2023-03-10'),
+      updatedAt: new Date('2023-03-10'),
+   },
+   {
+      slug: 'sci-fi-environmental',
+      title: 'Sci-Fi Environmental Concept Art with Midjourney',
+      description: 'Examples of how AI generated imagery can enhance conceptual product aesthetics and immersive storefront experiences.',
+      image: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=1200&q=80',
+      categories: ['technology', 'design', 'game-design'],
+      keywords: ['concept', 'art', 'scifi'],
+      content: "Concept art shapes how modern consumer goods are envisioned before hitting the production floor.\n\n### Conceptual Exploration\nIterative prototyping accelerates aesthetic alignment.",
+      authorId: authorData.id,
+      author: authorData,
+      createdAt: new Date('2023-03-20'),
+      updatedAt: new Date('2023-03-20'),
+   },
+]
+
+const productsData = [
+   {
+      id: 'prod_1',
+      title: 'BKID Pipe',
+      brandId: brandsData[0].id,
+      brand: brandsData[0],
+      categories: [categoriesData[6]],
+      keywords: ['pipe', 'brushed', 'wood'],
+      price: 69.99,
+      discount: 5.0,
+      stock: 12,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: true,
+      description: 'Brushed wood ergonomic design pipe with smooth matte finish.',
+      images: ['https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-01'),
+      updatedAt: new Date('2023-02-01'),
+   },
+   {
+      id: 'prod_2',
+      title: 'Bang and Olufsen Speaker',
+      brandId: brandsData[1].id,
+      brand: brandsData[1],
+      categories: [categoriesData[0]],
+      keywords: ['speaker', 'audio', 'bluetooth'],
+      price: 249.99,
+      discount: 20.0,
+      stock: 8,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: true,
+      description: 'Portable Bluetooth speaker with acoustic precision and brushed aluminum grille.',
+      images: ['https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-02'),
+      updatedAt: new Date('2023-02-02'),
+   },
+   {
+      id: 'prod_3',
+      title: 'Audio Technica Turn-table',
+      brandId: brandsData[2].id,
+      brand: brandsData[2],
+      categories: [categoriesData[0]],
+      keywords: ['turntable', 'vinyl', 'analog'],
+      price: 199.99,
+      discount: 15.0,
+      stock: 5,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: true,
+      description: 'Direct-drive analog turntable delivering high-fidelity vinyl playback.',
+      images: ['https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-03'),
+      updatedAt: new Date('2023-02-03'),
+   },
+   {
+      id: 'prod_4',
+      title: 'Monocle Sneakers',
+      brandId: brandsData[3].id,
+      brand: brandsData[3],
+      categories: [categoriesData[1]],
+      keywords: ['sneakers', 'shoes', 'footwear'],
+      price: 120.0,
+      discount: 10.0,
+      stock: 15,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: true,
+      description: 'Minimalist leather lace-up sneakers designed for all-day comfort.',
+      images: ['https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-04'),
+      updatedAt: new Date('2023-02-04'),
+   },
+   {
+      id: 'prod_5',
+      title: 'Zone2 Mens Watch',
+      brandId: brandsData[4].id,
+      brand: brandsData[4],
+      categories: [categoriesData[6]],
+      keywords: ['watch', 'horology', 'minimal'],
+      price: 185.0,
+      discount: 0,
+      stock: 10,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: true,
+      description: 'Swiss movement stainless steel analog watch with genuine leather strap.',
+      images: ['https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-05'),
+      updatedAt: new Date('2023-02-05'),
+   },
+   {
+      id: 'prod_6',
+      title: 'Carl Hauser Scanner',
+      brandId: brandsData[5].id,
+      brand: brandsData[5],
+      categories: [categoriesData[0]],
+      keywords: ['scanner', 'desktop', 'minimal'],
+      price: 89.99,
+      discount: 0,
+      stock: 7,
+      isPhysical: true,
+      isAvailable: true,
+      isFeatured: false,
+      description: 'Ultra-slim high-resolution portable document scanner.',
+      images: ['https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80'],
+      orders: [],
+      createdAt: new Date('2023-02-06'),
+      updatedAt: new Date('2023-02-06'),
+   },
+]
+
+const addressesData = [
+   {
+      id: 'addr_1',
+      userId: 'user_1',
+      country: 'USA',
+      address: '123 Market St, Suite 400',
+      city: 'San Francisco',
+      phone: '+14155552671',
+      postalCode: '94103',
+      createdAt: new Date('2023-01-10'),
+   },
+]
+
+const ordersData = [
+   {
+      id: 'order_1',
+      number: 1001,
+      status: 'Delivered',
+      total: 120.0,
+      shipping: 10.0,
+      payable: 130.0,
+      tax: 0,
+      discount: 0,
+      isPaid: true,
+      isCompleted: true,
+      userId: 'user_1',
+      address: addressesData[0],
+      addressId: addressesData[0].id,
+      orderItems: [
+         {
+            id: 'item_1',
+            orderId: 'order_1',
+            productId: productsData[3].id,
+            product: productsData[3],
+            count: 1,
+            price: productsData[3].price,
+            discount: 0,
+         },
+      ],
+      payments: [
+         {
+            id: 'pay_1',
+            number: 501,
+            status: 'Paid',
+            refId: 'ref_987654',
+            payable: 130.0,
+            isSuccessful: true,
+            createdAt: new Date('2023-02-15'),
+            updatedAt: new Date('2023-02-15'),
+         },
+      ],
+      createdAt: new Date('2023-02-15'),
+      updatedAt: new Date('2023-02-15'),
+   },
+]
+
+const userData = {
+   id: 'user_1',
+   email: 'sesto@post.com',
+   phone: '+14155552671',
+   name: 'Amirhossein Mohammadi',
+   birthday: '1995-05-12',
+   isEmailVerified: true,
+   isPhoneVerified: true,
+   isEmailSubscribed: true,
+   isPhoneSubscribed: false,
+   cart: {
+      userId: 'user_1',
+      items: [
+         {
+            cartId: 'user_1',
+            productId: productsData[0].id,
+            product: productsData[0],
+            count: 1,
+         },
+      ],
+      createdAt: new Date('2023-01-01'),
+      updatedAt: new Date('2023-01-01'),
+   },
+   wishlist: [productsData[1]],
+   orders: ordersData,
+   addresses: addressesData,
+   payments: [],
+   notifications: [],
+   productReviews: [],
+   createdAt: new Date('2023-01-01'),
+   updatedAt: new Date('2023-01-01'),
+}
+
+function createModelHandler(modelName: string) {
+   return {
+      findMany: async (args?: any) => {
+         if (modelName === 'product') {
+            if (!(global as any).__storefrontProducts) {
+               ;(global as any).__storefrontProducts = [...productsData]
+            }
+            let list = [...(global as any).__storefrontProducts]
+            if (args?.where?.brand?.title?.contains) {
+               const val = String(args.where.brand.title.contains).toLowerCase()
+               list = list.filter((p) => p.brand.title.toLowerCase().includes(val))
+            }
+            if (args?.where?.categories?.some?.title?.contains) {
+               const val = String(args.where.categories.some.title.contains).toLowerCase()
+               list = list.filter((p) => p.categories.some((c) => c.title.toLowerCase().includes(val)))
+            }
+            if (args?.where?.isAvailable !== undefined) {
+               list = list.filter((p) => p.isAvailable === args.where.isAvailable)
+            }
+            if (args?.skip) list = list.slice(args.skip)
+            if (args?.take) list = list.slice(0, args.take)
+            return list
+         }
+         if (modelName === 'banner') return bannersData
+         if (modelName === 'blog') {
+            const { getAllBlogs } = require('./news-store')
+            let list = getAllBlogs()
+            if (args?.take) list = list.slice(0, args.take)
+            return list
+         }
+         if (modelName === 'category') return categoriesData
+         if (modelName === 'brand') return brandsData
+         if (modelName === 'address') return addressesData
+         if (modelName === 'order') return ordersData
+         if (modelName === 'user') {
+            const { getAllUsers } = require('./users-store')
+            return getAllUsers()
+         }
+         if (modelName === 'owner') return [authorData]
+         return []
+      },
+      findUnique: async (args?: any) => {
+         const where = args?.where ?? {}
+         if (modelName === 'product') {
+            if (!(global as any).__storefrontProducts) {
+               ;(global as any).__storefrontProducts = [...productsData]
+            }
+            return (
+               (global as any).__storefrontProducts.find((p: any) => p.id === where.id) ??
+               (global as any).__storefrontProducts[0]
+            )
+         }
+         if (modelName === 'blog') {
+            const { getBlogBySlug, getAllBlogs } = require('./news-store')
+            if (where.slug) return getBlogBySlug(where.slug) ?? getAllBlogs()[0]
+            return getAllBlogs()[0]
+         }
+         if (modelName === 'category') {
+            return categoriesData.find((c) => c.id === where.id) ?? categoriesData[0]
+         }
+         if (modelName === 'brand') {
+            return brandsData.find((b) => b.id === where.id) ?? brandsData[0]
+         }
+         if (modelName === 'banner') {
+            return bannersData.find((b) => b.id === where.id) ?? bannersData[0]
+         }
+         if (modelName === 'user') {
+            const { findUserByEmail, findUserByPhone, findUserById } = require('./users-store')
+            if (where.id) return findUserById(where.id)
+            if (where.email) return findUserByEmail(where.email)
+            if (where.phone) return findUserByPhone(where.phone)
+            return userData
+         }
+         if (modelName === 'cart') return userData.cart
+         if (modelName === 'address') {
+            return addressesData.find((a) => a.id === where.id) ?? addressesData[0]
+         }
+         if (modelName === 'order') {
+            return ordersData.find((o) => o.id === where.id) ?? ordersData[0]
+         }
+         return null
+      },
+      findUniqueOrThrow: async (args?: any) => {
+         const res = await createModelHandler(modelName).findUnique(args)
+         if (!res) throw new Error(`Record not found in mock ${modelName}`)
+         return res
+      },
+      findFirst: async (args?: any) => {
+         const where = args?.where ?? {}
+         if (modelName === 'user') {
+            const { findUserByEmail, findUserByPhone, findUserById, getAllUsers } = require('./users-store')
+            if (where.id) return findUserById(where.id)
+            if (where.email) return findUserByEmail(where.email)
+            if (where.phone) return findUserByPhone(where.phone)
+            const list = getAllUsers()
+            return list[0] ?? userData
+         }
+         const list = await createModelHandler(modelName).findMany(args)
+         return list[0] ?? null
+      },
+      create: async (args?: any) => {
+         const data = args?.data ?? {}
+         if (modelName === 'user') {
+            const { registerUser } = require('./users-store')
+            return registerUser({
+               name: data.name,
+               email: data.email,
+               phone: data.phone,
+               password: data.password || 'password123',
+            })
+         }
+         if (modelName === 'product') {
+            if (!(global as any).__storefrontProducts) {
+               ;(global as any).__storefrontProducts = [...productsData]
+            }
+            const newProd = {
+               id: data.id || `prod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+               title: data.title || 'Yangi arenda mahsuloti',
+               brandId: data.brandId || brandsData[0].id,
+               brand: brandsData.find((b) => b.id === data.brandId) || brandsData[0],
+               categories: [categoriesData[0]],
+               keywords: data.keywords || ['arenda', 'texnika'],
+               price: Number(data.price) || 50,
+               discount: Number(data.discount) || 0,
+               deposit: Number(data.deposit) || Number(data.metadata?.deposit) || Math.max(30, Math.round((Number(data.price) || 50) * 0.5)),
+               metadata: data.metadata || { deposit: Number(data.deposit) || 25 },
+               stock: Number(data.stock) || 1,
+               isPhysical: true,
+               isAvailable: true,
+               isFeatured: Boolean(data.isFeatured),
+               description: data.description || '',
+               images:
+                  Array.isArray(data.images) && data.images.length > 0
+                     ? data.images
+                     : [
+                          'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop&q=80',
+                       ],
+               orders: [],
+               createdAt: new Date(),
+               updatedAt: new Date(),
+            }
+            ;(global as any).__storefrontProducts.unshift(newProd)
+            return newProd
+         }
+         if (modelName === 'blog') {
+            const { createBlog } = require('./news-store')
+            return createBlog(data)
+         }
+         return data
+      },
+      createMany: async (args?: any) => ({ count: args?.data?.length ?? 0 }),
+      update: async (args?: any) => {
+         const where = args?.where ?? {}
+         const data = args?.data ?? {}
+         if (modelName === 'user') {
+            const { updateUser, findUserByEmail, findUserByPhone } = require('./users-store')
+            let u = null
+            if (where.id) u = updateUser(where.id, data)
+            else if (where.email) {
+               const found = findUserByEmail(where.email)
+               if (found) u = updateUser(found.id, data)
+            } else if (where.phone) {
+               const found = findUserByPhone(where.phone)
+               if (found) u = updateUser(found.id, data)
+            }
+            return u || { ...data }
+         }
+         return { ...args?.data }
+      },
+      upsert: async (args?: any) => {
+         const where = args?.where ?? {}
+         const update = args?.update ?? {}
+         const create = args?.create ?? {}
+         if (modelName === 'user') {
+            const { findUserByEmail, findUserByPhone, registerUser, updateUser } = require('./users-store')
+            let existing = null
+            if (where.email) existing = findUserByEmail(where.email)
+            if (!existing && where.phone) existing = findUserByPhone(where.phone)
+            if (existing) {
+               return updateUser(existing.id, update)
+            }
+            return registerUser({
+               name: create.name,
+               email: create.email,
+               phone: create.phone,
+               password: create.password || 'password123',
+            })
+         }
+         return { ...args?.update, ...args?.create }
+      },
+      delete: async (args?: any) => {
+         if (modelName === 'blog') {
+            const { deleteBlog } = require('./news-store')
+            if (args?.where?.slug) deleteBlog(args.where.slug)
+            return { slug: args?.where?.slug }
+         }
+         return { id: args?.where?.id }
+      },
+      deleteMany: async () => ({ count: 0 }),
+      count: async () => 10,
+   }
+}
+
+// Fallback mock proxy adhering to AI Studio mock template
+const mockProxy = new Proxy(
+   {},
+   {
+      get: (_, prop: string) => {
+         if (prop === '$connect' || prop === '$disconnect') return async () => {}
+         return createModelHandler(prop.toLowerCase())
+      },
+   }
+)
+
+let prismaInstance: any
+
+try {
+   if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres')) {
+      const { PrismaClient } = require('@prisma/client')
+      const realPrisma = new PrismaClient()
+      prismaInstance = new Proxy(realPrisma, {
+         get(target, prop: string) {
+            const original = (target as any)[prop]
+            if (typeof original === 'object' && original !== null) {
+               return new Proxy(original, {
+                  get(modelTarget, method: string) {
+                     const originalMethod = modelTarget[method]
+                     if (typeof originalMethod === 'function') {
+                        return async (...args: any[]) => {
+                           try {
+                              return await originalMethod.apply(modelTarget, args)
+                           } catch (err) {
+                              console.warn(`[AI Studio] Database query failed on ${prop}.${method} — using mock fallback:`, (err as Error).message)
+                              const mockHandler = createModelHandler(prop.toLowerCase()) as any
+                              if (typeof mockHandler[method] === 'function') {
+                                 return await mockHandler[method](...args)
+                              }
+                              return null
+                           }
+                        }
+                     }
+                     return originalMethod
+                  },
+               })
+            }
+            return original
+         },
+      })
+   } else {
+      prismaInstance = mockProxy
+   }
+} catch {
+   console.warn('[AI Studio] Database not connected — using mock')
+   prismaInstance = mockProxy
+}
+
+export const prisma = prismaInstance
+export default prismaInstance
