@@ -32,6 +32,6 @@
    },
    "dependencies": {
       "firebase": "^13.1.0",
-      "react-day-picker": "8.10.1"
+      "react-day-picker": "^8.10.1"
    }
 }

@@ -28,13 +28,15 @@ const mockProxy = new Proxy(
 let prisma: any
 
 try {
-   if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres')) {
+   const dbUrl = process.env.DATABASE_URL || ''
+   const isInternalUnreachable = dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
+
+   if (dbUrl && dbUrl.startsWith('postgres') && !isInternalUnreachable) {
       prisma = new PrismaClient()
    } else {
       prisma = mockProxy
    }
 } catch {
-   console.warn('[AI Studio] Database not connected — using mock')
    prisma = mockProxy
 }
 

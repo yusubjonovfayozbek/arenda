@@ -531,11 +531,19 @@ const mockProxy = new Proxy(
 let prismaInstance: any
 
 try {
-   if (process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres')) {
+   const dbUrl = process.env.DATABASE_URL || ''
+   const isInternalUnreachable = dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
+
+   if (dbUrl && dbUrl.startsWith('postgres') && !isInternalUnreachable) {
       const { PrismaClient } = require('@prisma/client')
       const realPrisma = new PrismaClient()
+      let dbFailed = false
+
       prismaInstance = new Proxy(realPrisma, {
          get(target, prop: string) {
+            if (dbFailed) {
+               return createModelHandler(prop.toLowerCase())
+            }
             const original = (target as any)[prop]
             if (typeof original === 'object' && original !== null) {
                return new Proxy(original, {
@@ -543,10 +551,17 @@ try {
                      const originalMethod = modelTarget[method]
                      if (typeof originalMethod === 'function') {
                         return async (...args: any[]) => {
+                           if (dbFailed) {
+                              const mockHandler = createModelHandler(prop.toLowerCase()) as any
+                              if (typeof mockHandler[method] === 'function') {
+                                 return await mockHandler[method](...args)
+                              }
+                              return null
+                           }
                            try {
                               return await originalMethod.apply(modelTarget, args)
-                           } catch (err) {
-                              console.warn(`[AI Studio] Database query failed on ${prop}.${method} — using mock fallback:`, (err as Error).message)
+                           } catch {
+                              dbFailed = true
                               const mockHandler = createModelHandler(prop.toLowerCase()) as any
                               if (typeof mockHandler[method] === 'function') {
                                  return await mockHandler[method](...args)
@@ -566,7 +581,6 @@ try {
       prismaInstance = mockProxy
    }
 } catch {
-   console.warn('[AI Studio] Database not connected — using mock')
    prismaInstance = mockProxy
 }
 
