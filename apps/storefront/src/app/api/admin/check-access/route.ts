@@ -20,10 +20,6 @@ async function getAuthenticatedUser(req: NextRequest) {
       }
    }
 
-   // Fallback check: if logged-in cookie is true, check cookie email/id if present
-   const isAdminCookie = req.cookies.get('is_admin')?.value === 'true'
-   const isSuperCookie = req.cookies.get('is_super_admin')?.value === 'true'
-
    return null
 }
 
@@ -32,14 +28,10 @@ export async function GET(req: NextRequest) {
       const user = await getAuthenticatedUser(req)
 
       if (!user) {
-         // Also check if is_admin cookie is set as a fallback check
-         const isAdminCookie = req.cookies.get('is_admin')?.value === 'true'
-         const isSuperCookie = req.cookies.get('is_super_admin')?.value === 'true'
-
          return NextResponse.json({
             authenticated: false,
-            isAdmin: isAdminCookie,
-            isSuperAdmin: isSuperCookie,
+            isAdmin: false,
+            isSuperAdmin: false,
             user: null,
          })
       }

@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
             phone: user.phone,
             image: user.image,
             bio: user.bio,
-            role: user.role || (isSuper ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : 'USER'),
+            role: isSuper ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : 'USER',
             isAdmin,
             isSuperAdmin: isSuper,
          },

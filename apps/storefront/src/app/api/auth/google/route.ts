@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
                id: user.id,
                email: user.email,
                name: user.name,
-               role: user.role || (isSuper ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : 'USER'),
+               role: isSuper ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : 'USER',
                isAdmin,
                isSuperAdmin: isSuper,
             },
@@ -100,6 +100,12 @@ export async function POST(req: NextRequest) {
          response.cookies.set({
             name: 'is_admin',
             value: isAdmin ? 'true' : 'false',
+            path: '/',
+            maxAge: tokenMaxAge,
+         }),
+         response.cookies.set({
+            name: 'is_super_admin',
+            value: isSuper ? 'true' : 'false',
             path: '/',
             maxAge: tokenMaxAge,
          }),

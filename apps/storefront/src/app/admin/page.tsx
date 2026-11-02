@@ -43,21 +43,7 @@ export default function AdminDashboardPage() {
    const [loginFormPassword, setLoginFormPassword] = useState('20122012FF')
    const [loginError, setLoginError] = useState<string | null>(null)
 
-   // Auto-grant access if the user is already logged in with an allowed email
-   useEffect(() => {
-      const email = (userEmail || (typeof window !== 'undefined' ? localStorage.getItem('user_email') : '') || '').toLowerCase().trim()
-      if (
-         email === 'admin@arenda.uz' ||
-         email === 'yusubjonovfayozbek1@gmail.com' ||
-         email === 'fayozchekyusubhonov@gmail.com'
-      ) {
-         if (typeof window !== 'undefined' && localStorage.getItem('is_admin') !== 'true') {
-            localStorage.setItem('is_admin', 'true')
-            document.cookie = 'is_admin=true; path=/; max-age=2592000;'
-            window.dispatchEvent(new Event('auth-change'))
-         }
-      }
-   }, [userEmail])
+
 
    async function handleQuickAdminLogin(customLogin?: string, customPass?: string) {
       setIsQuickLoggingIn(true)
@@ -417,28 +403,7 @@ export default function AdminDashboardPage() {
                   </button>
                </div>
 
-               {/* Current User Auto-Activation if logged in */}
-               {userEmail && (
-                  <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/40 text-xs text-left flex items-center justify-between gap-3">
-                     <div className="min-w-0">
-                        <p className="text-[11px] text-muted-foreground truncate">Joriy hisob: <b>{userEmail}</b></p>
-                        <p className="text-[10px] text-blue-600 dark:text-blue-400">Ushbu email bilan admin huquqini faollashtirish</p>
-                     </div>
-                     <button
-                        type="button"
-                        onClick={() => {
-                           localStorage.setItem('is_admin', 'true')
-                           document.cookie = 'is_admin=true; path=/; max-age=2592000;'
-                           window.dispatchEvent(new Event('auth-change'))
-                           toast.success('Admin huquqi faollashtirildi!')
-                           window.location.reload()
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-medium text-xs hover:bg-blue-700 transition-colors shrink-0"
-                     >
-                        Faollashtirish
-                     </button>
-                  </div>
-               )}
+
 
                {loginError && (
                   <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 text-xs flex items-center gap-2 text-left">

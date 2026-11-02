@@ -74,7 +74,7 @@ const initialUsers: UserRecord[] = [
       name: 'Fayozbek Yusubjonov',
       email: 'yusubjonovfayozbek1@gmail.com',
       phone: '+998 90 123 45 67',
-      role: 'ADMIN',
+      role: 'USER',
       passwordHash: defaultUserPassword.hash,
       salt: defaultUserPassword.salt,
       isEmailVerified: true,
@@ -90,7 +90,7 @@ const initialUsers: UserRecord[] = [
       name: 'Fayozbek Yusubjonov',
       email: 'fayozchekyusubhonov@gmail.com',
       phone: '+998 90 123 45 67',
-      role: 'ADMIN',
+      role: 'USER',
       passwordHash: defaultUserPassword.hash,
       salt: defaultUserPassword.salt,
       isEmailVerified: true,
@@ -270,6 +270,7 @@ export function registerUser(params: {
       phone: normPhone,
       passwordHash: hash,
       salt,
+      role: 'USER',
       isEmailVerified: Boolean(normEmail),
       isPhoneVerified: Boolean(normPhone),
       createdAt: new Date().toISOString(),
@@ -320,10 +321,7 @@ function getAdminEmailsDataPath(): string {
 export function getAllowedAdminEmails(): string[] {
    if (!global.__allowedAdminEmails) {
       global.__allowedAdminEmails = new Set<string>()
-      // Seed super admin and owner emails
       global.__allowedAdminEmails.add('admin@arenda.uz')
-      global.__allowedAdminEmails.add('yusubjonovfayozbek1@gmail.com')
-      global.__allowedAdminEmails.add('fayozchekyusubhonov@gmail.com')
 
       try {
          const filePath = getAdminEmailsDataPath()
@@ -341,18 +339,12 @@ export function getAllowedAdminEmails(): string[] {
          console.warn('[AdminEmails] Failed to read from disk:', err)
       }
    }
-   // Always ensure default admin emails are present
-   global.__allowedAdminEmails.add('admin@arenda.uz')
-   global.__allowedAdminEmails.add('yusubjonovfayozbek1@gmail.com')
-   global.__allowedAdminEmails.add('fayozchekyusubhonov@gmail.com')
    return Array.from(global.__allowedAdminEmails)
 }
 
 export function saveAllowedAdminEmails(emails: string[]): void {
    const set = new Set<string>()
-   set.add('admin@arenda.uz') // Super admin is always allowed
-   set.add('yusubjonovfayozbek1@gmail.com')
-   set.add('fayozchekyusubhonov@gmail.com')
+   set.add('admin@arenda.uz') // Super admin is always kept
    emails.forEach((e) => {
       const n = normalizeEmail(e)
       if (n) set.add(n)
@@ -396,7 +388,7 @@ export function addAllowedAdminEmail(email: string): { success: boolean; message
 
 export function removeAllowedAdminEmail(email: string): { success: boolean; message: string; emails: string[] } {
    const norm = normalizeEmail(email)
-   if (norm === 'admin@arenda.uz') {
+   if (norm === 'admin@arenda.uz' || norm === 'admin') {
       return { success: false, message: 'Bosh administratorni o‘chirib bo‘lmaydi', emails: getAllowedAdminEmails() }
    }
 
@@ -405,14 +397,16 @@ export function removeAllowedAdminEmail(email: string): { success: boolean; mess
    saveAllowedAdminEmails(filtered)
 
    // If existing user, revert role to USER
-   const existingUser = findUserByEmail(norm)
-   if (existingUser && existingUser.role === 'ADMIN') {
-      existingUser.role = 'USER'
-   }
+   const users = getAllUsers()
+   users.forEach((u) => {
+      if (normalizeEmail(u.email) === norm && u.role === 'ADMIN') {
+         u.role = 'USER'
+      }
+   })
 
    return {
       success: true,
-      message: `${norm} adminlik huquqidan chiqarildi`,
+      message: `${norm} adminlik huquqidan muvaffaqiyatli chiqarildi`,
       emails: getAllowedAdminEmails(),
    }
 }
@@ -450,17 +444,18 @@ export function isUserAdmin(userOrIdentifier: any): boolean {
          }
       }
    } else if (typeof userOrIdentifier === 'object') {
-      if (userOrIdentifier.role === 'ADMIN' || userOrIdentifier.role === 'SUPER_ADMIN') return true
+      if (userOrIdentifier.role === 'ADMIN' || userOrIdentifier.role === 'SUPER_ADMIN') {
+         email = userOrIdentifier.email || ''
+         const norm = normalizeEmail(email)
+         // Only true if listed in allowed admin emails
+         return getAllowedAdminEmails().includes(norm)
+      }
       email = userOrIdentifier.email || ''
    }
 
    const normEmail = normalizeEmail(email)
    if (!normEmail) return false
-   if (
-      normEmail === 'admin@arenda.uz' ||
-      normEmail === 'yusubjonovfayozbek1@gmail.com' ||
-      normEmail === 'fayozchekyusubhonov@gmail.com'
-   ) {
+   if (normEmail === 'admin@arenda.uz') {
       return true
    }
    return getAllowedAdminEmails().includes(normEmail)

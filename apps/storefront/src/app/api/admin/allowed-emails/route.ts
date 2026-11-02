@@ -73,14 +73,13 @@ export async function POST(req: NextRequest) {
    try {
       const caller = await resolveCaller(req)
       const isSuper = caller ? isUserSuperAdmin(caller) : req.cookies.get('is_super_admin')?.value === 'true'
+      const isAdmin = caller ? isUserAdmin(caller) : req.cookies.get('is_admin')?.value === 'true'
 
-      // USER REQUIREMENT: "lekn boshqalar emailni kirgizolmasin"
-      // Only the super admin account ('admin') has permission to add emails!
-      if (!isSuper) {
+      if (!isSuper && !isAdmin) {
          return NextResponse.json(
             {
-               error: 'Taqiqlangan: Faqat Bosh Administrator (admin) yangi admin emaillarini kirita oladi. Boshqa akkauntlar email qo‘shish huquqiga ega emas.',
-               code: 'SUPER_ADMIN_REQUIRED',
+               error: 'Taqiqlangan: Faqat Administrator yangi admin emaillarini kirita oladi.',
+               code: 'ADMIN_REQUIRED',
             },
             { status: 403 }
          )
@@ -117,12 +116,13 @@ export async function DELETE(req: NextRequest) {
    try {
       const caller = await resolveCaller(req)
       const isSuper = caller ? isUserSuperAdmin(caller) : req.cookies.get('is_super_admin')?.value === 'true'
+      const isAdmin = caller ? isUserAdmin(caller) : req.cookies.get('is_admin')?.value === 'true'
 
-      if (!isSuper) {
+      if (!isSuper && !isAdmin) {
          return NextResponse.json(
             {
-               error: 'Taqiqlangan: Faqat Bosh Administrator (admin) adminlik huquqini bekor qila oladi.',
-               code: 'SUPER_ADMIN_REQUIRED',
+               error: 'Taqiqlangan: Faqat Administrator adminlik huquqini bekor qila oladi.',
+               code: 'ADMIN_REQUIRED',
             },
             { status: 403 }
          )

@@ -27,14 +27,51 @@ export async function sendOtpEmail({
          MailTemplate({ code, name: appName })
       )
 
-      // 1. Check if custom SMTP env is defined
-      const smtpHost = process.env.MAIL_SMTP_HOST
-      const smtpUser = process.env.MAIL_SMTP_USER
-      const smtpPass = process.env.MAIL_SMTP_PASS
-      const smtpPort = process.env.MAIL_SMTP_PORT ? Number(process.env.MAIL_SMTP_PORT) : 587
-      const smtpSecure = process.env.MAIL_SMTP_SECURE === 'true'
+      // 1. Check if custom SMTP env is defined (support all standard Render/Hosting naming conventions)
+      const smtpHost =
+         process.env.MAIL_SMTP_HOST ||
+         process.env.SMTP_HOST ||
+         process.env.MAIL_HOST ||
+         process.env.EMAIL_HOST ||
+         process.env.SMTP_SERVER
 
-      if (smtpHost && smtpUser) {
+      const smtpUser =
+         process.env.MAIL_SMTP_USER ||
+         process.env.SMTP_USER ||
+         process.env.MAIL_USER ||
+         process.env.MAIL_USERNAME ||
+         process.env.EMAIL_USER ||
+         process.env.EMAIL_USERNAME ||
+         process.env.SMTP_LOGIN
+
+      const smtpPass =
+         process.env.MAIL_SMTP_PASS ||
+         process.env.SMTP_PASS ||
+         process.env.SMTP_PASSWORD ||
+         process.env.MAIL_PASSWORD ||
+         process.env.EMAIL_PASS ||
+         process.env.EMAIL_PASSWORD
+
+      const rawPort =
+         process.env.MAIL_SMTP_PORT ||
+         process.env.SMTP_PORT ||
+         process.env.MAIL_PORT ||
+         process.env.EMAIL_PORT ||
+         '587'
+      const smtpPort = Number(rawPort)
+
+      const smtpSecure =
+         process.env.MAIL_SMTP_SECURE === 'true' ||
+         process.env.SMTP_SECURE === 'true' ||
+         smtpPort === 465
+
+      const mailFrom =
+         process.env.MAIL_FROM ||
+         process.env.SMTP_FROM ||
+         process.env.EMAIL_FROM ||
+         (smtpUser ? `"${appName}" <${smtpUser}>` : `"${appName}" <verify@arenda.uz>`)
+
+      if (smtpHost && smtpUser && smtpPass) {
          const transporter = nodemailer.createTransport({
             host: smtpHost,
             port: smtpPort,
@@ -43,17 +80,20 @@ export async function sendOtpEmail({
                user: smtpUser,
                pass: smtpPass,
             },
+            tls: {
+               rejectUnauthorized: false,
+            },
          })
 
          const info = await transporter.sendMail({
-            from: `"${appName}" <${smtpUser}>`,
+            from: mailFrom,
             to,
             subject: `Tasdiqlash kodi: ${code} - ${appName}`,
             html: emailHtml,
             text: `Hurmatli ${customerName}, sizning tasdiqlash kodingiz: ${code}`,
          })
 
-         console.log(`[SMTP] Email sent to ${to}, id: ${info.messageId}`)
+         console.log(`[SMTP] Verification email sent to ${to}, id: ${info.messageId}`)
          return {
             success: true,
             provider: 'smtp',

@@ -85,6 +85,9 @@ export async function POST(req: NextRequest) {
             name: user.name,
             email: user.email,
             phone: user.phone,
+            role: 'USER',
+            isAdmin: false,
+            isSuperAdmin: false,
          },
          message: 'Akkauntingiz muvaffaqiyatli ochildi! Xush kelibsiz.',
       })
@@ -101,6 +104,20 @@ export async function POST(req: NextRequest) {
       response.cookies.set({
          name: 'logged-in',
          value: 'true',
+         path: '/',
+         maxAge: tokenMaxAge,
+      })
+
+      response.cookies.set({
+         name: 'is_admin',
+         value: 'false',
+         path: '/',
+         maxAge: tokenMaxAge,
+      })
+
+      response.cookies.set({
+         name: 'is_super_admin',
+         value: 'false',
          path: '/',
          maxAge: tokenMaxAge,
       })

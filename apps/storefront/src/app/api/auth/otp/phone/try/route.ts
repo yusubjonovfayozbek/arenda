@@ -56,7 +56,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
          status: 'success',
          phone: normalizedPhone,
-         OTP,
          message: 'SMS tasdiqlash kodi yuborildi',
       })
    } catch (error: any) {

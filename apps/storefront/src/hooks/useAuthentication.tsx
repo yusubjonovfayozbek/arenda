@@ -35,54 +35,42 @@ export function useAuthentication() {
          const phone = localStorage.getItem('user_phone') || ''
          const image = localStorage.getItem('user_image') || ''
          const role = localStorage.getItem('user_role') || 'USER'
-         const localIsAdmin =
-            localStorage.getItem('is_admin') === 'true' ||
-            email === 'admin@arenda.uz' ||
-            email === 'yusubjonovfayozbek1@gmail.com' ||
-            email === 'fayozchekyusubhonov@gmail.com' ||
-            name.toLowerCase().includes('administrator') ||
-            role === 'ADMIN' ||
-            role === 'SUPER_ADMIN'
-         const localIsSuperAdmin =
-            localStorage.getItem('is_super_admin') === 'true' ||
-            email === 'admin@arenda.uz' ||
-            role === 'SUPER_ADMIN'
+         const isRootSuperAdmin = email === 'admin@arenda.uz'
+         const initialIsAdmin = isRootSuperAdmin || localStorage.getItem('is_admin') === 'true'
+         const initialIsSuper = isRootSuperAdmin || localStorage.getItem('is_super_admin') === 'true'
 
          setUserName(name)
          setUserEmail(email)
          setUserPhone(phone)
          setUserImage(image)
-         setIsAdmin(localIsAdmin)
-         setIsSuperAdmin(localIsSuperAdmin)
+         setIsAdmin(initialIsAdmin)
+         setIsSuperAdmin(initialIsSuper)
          setUserRole(role)
 
-         if (localIsAdmin) {
-            localStorage.setItem('is_admin', 'true')
-            document.cookie = 'is_admin=true; path=/; max-age=2592000;'
-         }
-         if (localIsSuperAdmin) {
-            localStorage.setItem('is_super_admin', 'true')
-            document.cookie = 'is_super_admin=true; path=/; max-age=2592000;'
-         }
-
-         // Verify with server access endpoint
+         // Authoritative check with server endpoint
          fetch('/api/admin/check-access', { cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
-               if (data) {
-                  const verifiedAdmin = Boolean(data.isAdmin || localIsAdmin)
-                  const verifiedSuper = Boolean(data.isSuperAdmin || localIsSuperAdmin)
+               if (data && typeof data.isAdmin === 'boolean') {
+                  const verifiedAdmin = Boolean(data.isAdmin)
+                  const verifiedSuper = Boolean(data.isSuperAdmin)
                   setIsAdmin(verifiedAdmin)
                   setIsSuperAdmin(verifiedSuper)
-                  if (verifiedAdmin) {
-                     localStorage.setItem('is_admin', 'true')
-                     document.cookie = 'is_admin=true; path=/; max-age=2592000;'
+                  if (data.user?.role) {
+                     setUserRole(data.user.role)
+                     localStorage.setItem('user_role', data.user.role)
                   }
-                  if (verifiedSuper) {
-                     localStorage.setItem('is_super_admin', 'true')
-                     document.cookie = 'is_super_admin=true; path=/; max-age=2592000;'
-                  }
+
+                  // Synchronize local storage and cookies authoritatively
+                  localStorage.setItem('is_admin', verifiedAdmin ? 'true' : 'false')
+                  localStorage.setItem('is_super_admin', verifiedSuper ? 'true' : 'false')
+                  document.cookie = `is_admin=${verifiedAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
+                  document.cookie = `is_super_admin=${verifiedSuper ? 'true' : 'false'}; path=/; max-age=2592000;`
                }
+            })
+            .catch(() => {})
+            .finally(() => {
+               setIsLoadingAuth(false)
             })
             .catch(() => {})
             .finally(() => {

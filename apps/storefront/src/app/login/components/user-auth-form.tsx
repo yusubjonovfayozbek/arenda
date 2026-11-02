@@ -73,8 +73,8 @@ export function UserAuthForm({
 
    // Google Modal State (Fallback for popup blocking/unauthorized domain)
    const [showGoogleModal, setShowGoogleModal] = useState(false)
-   const [googleModalEmail, setGoogleModalEmail] = useState('yusubjonovfayozbek1@gmail.com')
-   const [googleModalName, setGoogleModalName] = useState('Fayozbek Yusubjonov')
+   const [googleModalEmail, setGoogleModalEmail] = useState('')
+   const [googleModalName, setGoogleModalName] = useState('')
 
    // Form states
    const [name, setName] = useState('')
@@ -85,7 +85,7 @@ export function UserAuthForm({
    const [showPassword, setShowPassword] = useState(false)
    const [showConfirmPassword, setShowConfirmPassword] = useState(false)
    const [otp, setOtp] = useState('')
-   const [receivedOtp, setReceivedOtp] = useState<string | null>(null)
+   const [resendCooldown, setResendCooldown] = useState(0)
    const [emailPreviewUrl, setEmailPreviewUrl] = useState<string | null>(null)
 
    // UI and Loading states
@@ -113,6 +113,14 @@ export function UserAuthForm({
       }
    }, [searchParams])
 
+   useEffect(() => {
+      if (resendCooldown <= 0) return
+      const interval = setInterval(() => {
+         setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0))
+      }, 1000)
+      return () => clearInterval(interval)
+   }, [resendCooldown])
+
    const isEmailValid = email.includes('@') && email.includes('.')
    const isLoginIdentifierValid = isEmailValid || email.trim().toLowerCase() === 'admin'
    const isPhoneValid = phone.replace(/\D/g, '').length >= 7
@@ -127,7 +135,7 @@ export function UserAuthForm({
       setPassword('')
       setConfirmPassword('')
       setOtp('')
-      setReceivedOtp(null)
+      setResendCooldown(0)
       setEmailPreviewUrl(null)
    }
 
@@ -325,16 +333,16 @@ export function UserAuthForm({
             throw new Error(data.message || 'Tasdiqlash kodini yuborib bo‘lmadi')
          }
 
-         setReceivedOtp(data.OTP)
-         setOtp(data.OTP)
+         setOtp('')
+         setResendCooldown(60)
          setEmailPreviewUrl(data.previewUrl || null)
          setRegStep('verify-otp')
          setSuccessMessage(
             authMethod === 'email'
-               ? `Tasdiqlash kodi tayyorlandi va maydonga kiritildi (${data.OTP}).`
-               : `Tasdiqlash kodi tayyorlandi va maydonga kiritildi (${data.OTP}).`
+               ? `Tasdiqlash kodi emailingizga (${email.trim()}) yuborildi. Iltimos, pochtangizni tekshirib, kodni kiriting.`
+               : `Tasdiqlash kodi telefoningizga (${phone.trim()}) yuborildi. Iltimos, kodni kiriting.`
          )
-         toast.success('Tasdiqlash kodi avtomatik kiritildi!')
+         toast.success(authMethod === 'email' ? 'Tasdiqlash kodi emailingizga yuborildi!' : 'Tasdiqlash kodi yuborildi!')
       } catch (err: any) {
          console.error('Registration send OTP error:', err)
          setErrorMessage(err.message || 'Kod yuborishda xatolik yuz berdi')
@@ -431,7 +439,12 @@ export function UserAuthForm({
             localStorage.setItem('user_name', data.user?.name || name.trim())
             if (data.user?.email) localStorage.setItem('user_email', data.user.email)
             if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
+            localStorage.setItem('is_admin', 'false')
+            localStorage.setItem('is_super_admin', 'false')
+            localStorage.setItem('user_role', 'USER')
             document.cookie = 'logged-in=true; path=/; max-age=2592000;'
+            document.cookie = 'is_admin=false; path=/; max-age=2592000;'
+            document.cookie = 'is_super_admin=false; path=/; max-age=2592000;'
             window.dispatchEvent(new Event('auth-change'))
          }
 
@@ -478,11 +491,16 @@ export function UserAuthForm({
             throw new Error(data.message || 'Kod yuborib bo‘lmadi')
          }
 
-         setReceivedOtp(data.OTP)
-         setOtp(data.OTP)
+         setOtp('')
+         setResendCooldown(60)
          setEmailPreviewUrl(data.previewUrl || null)
          setOtpLoginStep('verify')
-         setSuccessMessage(`Kirish kodi tayyorlandi va kiritildi (${data.OTP})`)
+         setSuccessMessage(
+            authMethod === 'email'
+               ? `Tasdiqlash kodi emailingizga (${target}) yuborildi. Iltimos pochtangizni tekshirib kodni kiriting.`
+               : `Tasdiqlash kodi telefoningizga (${target}) yuborildi.`
+         )
+         toast.success('Tasdiqlash kodi yuborildi!')
       } catch (err: any) {
          setErrorMessage(err?.message || 'Kod yuborib bo‘lmadi')
       } finally {
@@ -527,7 +545,12 @@ export function UserAuthForm({
             localStorage.setItem('user_name', data.user?.name || 'Foydalanuvchi')
             if (data.user?.email) localStorage.setItem('user_email', data.user.email)
             if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
+            localStorage.setItem('is_admin', data.user?.isAdmin ? 'true' : 'false')
+            localStorage.setItem('is_super_admin', data.user?.isSuperAdmin ? 'true' : 'false')
+            localStorage.setItem('user_role', data.user?.role || 'USER')
             document.cookie = 'logged-in=true; path=/; max-age=2592000;'
+            document.cookie = `is_admin=${data.user?.isAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
+            document.cookie = `is_super_admin=${data.user?.isSuperAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
             window.dispatchEvent(new Event('auth-change'))
          }
 
@@ -848,21 +871,6 @@ export function UserAuthForm({
                            {authMethod === 'email' ? email : phone} manziliga kelgan 5 xonali kodni kiriting.
                         </p>
 
-                        {receivedOtp && (
-                           <div className="flex items-center justify-between p-2 rounded bg-white/90 dark:bg-black/50 border border-[#E3B04B]/40">
-                              <span className="text-muted-foreground">Kodingiz:</span>
-                              <span className="font-mono font-bold text-sm tracking-widest text-[#1A1A18] dark:text-white">
-                                 {receivedOtp}
-                              </span>
-                              <button
-                                 type="button"
-                                 onClick={() => setOtp(receivedOtp)}
-                                 className="text-[11px] font-semibold text-[#E3B04B] hover:underline cursor-pointer"
-                              >
-                                 Avtomatik to‘ldirish
-                              </button>
-                           </div>
-                        )}
                      </div>
 
                      <div>
@@ -1060,64 +1068,15 @@ export function UserAuthForm({
                         </span>
                      </div>
 
-                     {/* Notification Card with Auto-fill */}
-                     <div className="rounded-xl border border-[#E3B04B]/40 bg-gradient-to-br from-[#E3B04B]/15 to-[#E3B04B]/5 p-4 text-xs text-[#1A1A18] dark:text-neutral-200 space-y-3 shadow-xs">
-                        <div className="flex items-center justify-between">
-                           <div className="flex items-center gap-2 font-bold text-sm text-[#1A1A18] dark:text-white">
-                              <ShieldCheck className="h-4 w-4 text-[#E3B04B]" />
-                              Tasdiqlash kodi tayyor va kiritildi!
-                           </div>
-                           <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-[#E3B04B]/20 text-[#1A1A18] dark:text-white font-semibold">
-                              5 xonali kod
-                           </span>
+                     {/* Clean Verification Instruction */}
+                     <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-[#FDFCF8] dark:bg-neutral-800/40 p-4 text-xs text-[#1A1A18] dark:text-neutral-200 space-y-2.5 shadow-xs">
+                        <div className="flex items-center gap-2 font-bold text-sm text-[#1A1A18] dark:text-white">
+                           {authMethod === 'email' ? <Mail className="h-4 w-4 text-[#E3B04B]" /> : <Smartphone className="h-4 w-4 text-[#E3B04B]" />}
+                           Tasdiqlash kodi yuborildi
                         </div>
-                        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-[11px] text-muted-foreground dark:text-neutral-300 leading-relaxed">
-                           <p className="font-semibold text-foreground mb-1">
-                              ℹ️ Nega pochtangizga to‘g‘ridan-to‘g‘ri bormadi?
-                           </p>
-                           <p>
-                              Google xavfsizlik tizimi begona bulut serverlaridan kelgan xatlarni bloklaydi (Gmailingizdagi <i>&quot;Hisobga kirishga urinish bloklandi&quot;</i> ogohlantirishi kabi). Shu sababli tasdiqlash kodingiz darhol shu yerda ko‘rsatildi va kiritildi. Davom etish uchun quyidagi tugmani bosing!
-                           </p>
-                        </div>
-
-                        {/* Real-time Code Notification Badge with Auto-fill */}
-                        {receivedOtp && (
-                           <div className="mt-2 p-2 bg-white/90 dark:bg-black/60 rounded border border-[#E3B04B]/40 flex items-center justify-between gap-2">
-                              <div>
-                                 <span className="text-[10px] text-muted-foreground block">
-                                    {authMethod === 'email' ? 'Pochta kodi:' : 'SMS kodi:'}
-                                 </span>
-                                 <span className="font-mono font-bold text-base tracking-widest text-[#1A1A18] dark:text-white">
-                                    {receivedOtp}
-                                 </span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                 <button
-                                    type="button"
-                                    onClick={() => {
-                                       setOtp(receivedOtp)
-                                       toast.success('Kod avtomatik kiritildi!')
-                                    }}
-                                    className="px-2.5 py-1 bg-[#E3B04B] text-black text-[11px] font-bold rounded hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
-                                 >
-                                    Avtomatik kiritish
-                                 </button>
-                                 <button
-                                    type="button"
-                                    onClick={() => {
-                                       if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                                          navigator.clipboard.writeText(receivedOtp)
-                                          toast.success('Kod nusxalandi!')
-                                       }
-                                    }}
-                                    className="p-1 text-muted-foreground hover:text-foreground cursor-pointer"
-                                    title="Nusxalash"
-                                 >
-                                    <Copy className="h-3.5 w-3.5" />
-                                 </button>
-                              </div>
-                           </div>
-                        )}
+                        <p className="text-[12px] text-muted-foreground dark:text-neutral-300 leading-relaxed">
+                           Biz siz ko‘rsatgan <b className="text-foreground">{authMethod === 'email' ? email : phone}</b> {authMethod === 'email' ? 'pochta manziliga' : 'raqamiga'} 5 xonali tasdiqlash kodini yubordik. {authMethod === 'email' && 'Iltimos, pochtangizni tekshiring (agar xat kelmasa, "Spam" yoki "Promotions" bo‘limini ham ko‘ring).'}
+                        </p>
                      </div>
 
                      <div>
@@ -1131,12 +1090,14 @@ export function UserAuthForm({
                            suppressHydrationWarning
                            id="reg-otp"
                            type="text"
+                           inputMode="numeric"
+                           pattern="[0-9]*"
                            placeholder="12345"
                            value={otp}
-                           onChange={(e) => setOtp(e.target.value)}
+                           onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                            disabled={isLoading}
                            autoFocus
-                           maxLength={6}
+                           maxLength={5}
                            required
                            className="w-full px-3.5 py-2.5 bg-white dark:bg-neutral-800 text-[#1A1A18] dark:text-white border border-[rgba(26,26,24,0.15)] dark:border-neutral-700 rounded text-center font-mono tracking-[0.3em] text-xl font-bold focus:border-[#E3B04B] focus:ring-1 focus:ring-[#E3B04B] focus:outline-none transition-colors"
                         />
@@ -1145,12 +1106,36 @@ export function UserAuthForm({
                      <button
                         suppressHydrationWarning
                         type="submit"
-                        disabled={isLoading || !otp.trim()}
+                        disabled={isLoading || otp.trim().length < 5}
                         className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                      >
                         {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                         <span>Kodni tasdiqlash va parol yaratish</span>
                      </button>
+
+                     <div className="flex items-center justify-between text-xs pt-1">
+                        <button
+                           type="button"
+                           onClick={() => setRegStep('input')}
+                           className="text-muted-foreground hover:text-foreground underline cursor-pointer"
+                        >
+                           Manzilni o‘zgartirish
+                        </button>
+                        {resendCooldown > 0 ? (
+                           <span className="text-muted-foreground text-[11px]">
+                              Qayta yuborish: {resendCooldown}s
+                           </span>
+                        ) : (
+                           <button
+                              type="button"
+                              onClick={handleSendRegistrationOTP}
+                              disabled={isLoading}
+                              className="text-[#E3B04B] font-semibold hover:underline cursor-pointer"
+                           >
+                              Kodni qayta yuborish
+                           </button>
+                        )}
+                     </div>
                   </form>
                )}
 
@@ -1296,49 +1281,47 @@ export function UserAuthForm({
                   </div>
 
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                     Google hisobingiz orqali platformaga bir zumda kiring yoki boshqa Google emailingizni tanlang.
+                     Google hisobingiz orqali platformaga kiring. Quyida Google emailingizni kiriting:
                   </p>
 
-                  {/* Active Google Account Card */}
-                  <div className="p-3.5 rounded-xl border bg-neutral-50 dark:bg-neutral-800/60 flex items-center justify-between gap-3">
-                     <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center text-blue-600 font-bold text-sm">
-                           {googleModalName.charAt(0) || 'G'}
-                        </div>
-                        <div>
-                           <p className="text-xs font-bold text-foreground">{googleModalName}</p>
-                           <p className="text-[11px] text-muted-foreground font-mono">{googleModalEmail}</p>
-                        </div>
+                  {/* Input for Google email & name */}
+                  <div className="space-y-3">
+                     <div>
+                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
+                           Ism va familiyangiz (ixtiyoriy):
+                        </label>
+                        <input
+                           type="text"
+                           value={googleModalName}
+                           onChange={(e) => setGoogleModalName(e.target.value)}
+                           placeholder="Ismingiz"
+                           className="w-full px-3 py-2 text-xs border rounded-lg bg-background text-foreground"
+                        />
                      </div>
-                     <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                        Google
-                     </span>
-                  </div>
-
-                  {/* Input for custom Google email */}
-                  <div className="space-y-1">
-                     <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                        Google Email manzili:
-                     </label>
-                     <input
-                        type="email"
-                        value={googleModalEmail}
-                        onChange={(e) => setGoogleModalEmail(e.target.value)}
-                        placeholder="ismingiz@gmail.com"
-                        className="w-full px-3 py-2 text-xs border rounded-lg bg-background text-foreground"
-                     />
+                     <div>
+                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
+                           Google Gmail / Email manzilingiz *:
+                        </label>
+                        <input
+                           type="email"
+                           value={googleModalEmail}
+                           onChange={(e) => setGoogleModalEmail(e.target.value)}
+                           placeholder="sizning.hisobingiz@gmail.com"
+                           className="w-full px-3 py-2 text-xs border rounded-lg bg-background text-foreground"
+                        />
+                     </div>
                   </div>
 
                   {/* Buttons */}
                   <div className="space-y-2 pt-2">
                      <button
                         type="button"
-                        disabled={isGoogleLoading || !googleModalEmail}
+                        disabled={isGoogleLoading || !googleModalEmail.includes('@')}
                         onClick={() => executeGoogleLogin(googleModalEmail, googleModalName)}
                         className="w-full py-2.5 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-xs rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                      >
                         {isGoogleLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        <span>{googleModalEmail} sifatida tizimga kirish</span>
+                        <span>Google orqali tizimga kirish</span>
                      </button>
 
                      <a

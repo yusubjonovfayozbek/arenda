@@ -56,8 +56,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
          status: 'success',
          email: normalizedEmail,
-         OTP, // Returned so UI can display in real-time notification
-         previewUrl: emailResult.previewUrl || null,
          provider: emailResult.provider,
          message: 'Tasdiqlash kodi pochtangizga muvaffaqiyatli yuborildi',
       })
