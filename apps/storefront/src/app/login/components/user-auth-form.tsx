@@ -23,7 +23,6 @@ import {
 
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { signInWithGoogleAuth } from '@/lib/firebase'
 import { toast } from 'react-hot-toast'
 
 interface UserAuthFormProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -71,10 +70,6 @@ export function UserAuthForm({
    const [isOtpLoginMode, setIsOtpLoginMode] = useState<boolean>(false)
    const [otpLoginStep, setOtpLoginStep] = useState<'input' | 'verify'>('input')
 
-   // Google Modal State (Fallback for popup blocking/unauthorized domain)
-   const [showGoogleModal, setShowGoogleModal] = useState(false)
-   const [googleModalEmail, setGoogleModalEmail] = useState('')
-   const [googleModalName, setGoogleModalName] = useState('')
 
    // Form states
    const [name, setName] = useState('')
@@ -139,42 +134,131 @@ export function UserAuthForm({
       setEmailPreviewUrl(null)
    }
 
-   // 1. Google OAuth with automatic graceful fallback
-   async function handleGoogleOAuth() {
+   // Google GIS and Popup listener
+   useEffect(() => {
+      function handleAuthMessage(event: MessageEvent) {
+         if (event.data?.type === 'GOOGLE_AUTH_SUCCESS' && event.data.user) {
+            const user = event.data.user
+            if (typeof window !== 'undefined') {
+               localStorage.setItem('logged_in', 'true')
+               localStorage.setItem('user_name', user.name || 'Foydalanuvchi')
+               if (user.email) localStorage.setItem('user_email', user.email)
+               if (user.phone) localStorage.setItem('user_phone', user.phone)
+               localStorage.setItem('is_admin', user.isAdmin ? 'true' : 'false')
+               localStorage.setItem('is_super_admin', user.isSuperAdmin ? 'true' : 'false')
+               localStorage.setItem('user_role', user.role || 'USER')
+               document.cookie = 'logged-in=true; path=/; max-age=2592000;'
+               document.cookie = `is_admin=${user.isAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
+               document.cookie = `is_super_admin=${user.isSuperAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
+               window.dispatchEvent(new Event('auth-change'))
+            }
+
+            setIsGoogleLoading(false)
+            if (user.isAdmin) {
+               toast.success(user.isSuperAdmin ? 'Bosh administrator sifatida kirdingiz!' : 'Admin sifatida kirdingiz!')
+               window.location.assign('/admin')
+            } else {
+               toast.success('Google orqali muvaffaqiyatli kirdingiz!')
+               window.location.assign('/')
+            }
+         } else if (event.data?.type === 'GOOGLE_AUTH_ERROR') {
+            setIsGoogleLoading(false)
+            setErrorMessage(event.data?.error || 'Google orqali kirishda xatolik yuz berdi')
+         }
+      }
+
+      window.addEventListener('message', handleAuthMessage)
+      return () => window.removeEventListener('message', handleAuthMessage)
+   }, [])
+
+   // Load Google Identity Services dynamically
+   useEffect(() => {
+      if (typeof window === 'undefined') return
+      if (!(window as any).google?.accounts) {
+         const script = document.createElement('script')
+         script.src = 'https://accounts.google.com/gsi/client'
+         script.async = true
+         script.defer = true
+         document.head.appendChild(script)
+      }
+   }, [])
+
+   // Direct Google OAuth flow (accounts.google.com popup or redirect)
+   async function openGoogleOAuthPopup() {
       try {
          setIsGoogleLoading(true)
          setErrorMessage(null)
 
-         // Try Firebase popup auth first
-         let googleUser: any = null
-         try {
-            googleUser = await signInWithGoogleAuth()
-         } catch (firebaseErr: any) {
-            console.warn('Firebase popup unavailable on this domain, showing Google Account Selector:', firebaseErr)
-            // Open seamless Google Account Selector modal
-            setShowGoogleModal(true)
-            setIsGoogleLoading(false)
+         const res = await fetch('/api/auth/google/url')
+         const data = await res.json()
+         if (!data.url) throw new Error('Google OAuth manzili olib bo‘lmadi')
+
+         const width = 500
+         const height = 650
+         const left = window.screenX + (window.outerWidth - width) / 2
+         const top = window.screenY + (window.outerHeight - height) / 2.5
+         const popup = window.open(
+            data.url,
+            'GoogleSignIn',
+            `width=${width},height=${height},left=${left},top=${top},status=0,toolbar=0,menubar=0,location=1`
+         )
+
+         if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+            // Popup blocked by browser — directly navigate to Google OAuth
+            window.location.assign(data.url)
             return
          }
 
-         if (!googleUser) {
-            // User closed popup or popup couldn't open - show Google Account Selector
-            setShowGoogleModal(true)
-            setIsGoogleLoading(false)
-            return
-         }
-
-         await executeGoogleLogin(googleUser.email, googleUser.displayName, googleUser.idToken)
+         popup.focus()
       } catch (err: any) {
-         console.warn('Google Auth fallback triggered:', err)
-         setShowGoogleModal(true)
-      } finally {
+         setErrorMessage(err?.message || 'Google tizimiga ulanishda xatolik yuz berdi')
          setIsGoogleLoading(false)
       }
    }
 
-   // Execute verified Google login
-   async function executeGoogleLogin(targetEmail: string, targetName?: string, idToken?: string) {
+   // 1. Google OAuth entrypoint (1-click direct Google sign-in)
+   async function handleGoogleOAuth() {
+      setIsGoogleLoading(true)
+      setErrorMessage(null)
+
+      // Try Google Identity Services (GIS) token client if initialized
+      try {
+         if (typeof window !== 'undefined' && (window as any).google?.accounts?.oauth2) {
+            const googleClientId =
+               process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ID ||
+               '758225168667-t0irrglpgv502m2h8eaf8ad5om57tdph.apps.googleusercontent.com'
+
+            const tokenClient = (window as any).google.accounts.oauth2.initTokenClient({
+               client_id: googleClientId,
+               scope: 'openid email profile',
+               callback: async (tokenResponse: any) => {
+                  if (tokenResponse?.access_token) {
+                     await executeGoogleAuthPayload({ accessToken: tokenResponse.access_token })
+                  } else if (tokenResponse?.error) {
+                     setIsGoogleLoading(false)
+                     if (tokenResponse.error !== 'user_cancel') {
+                        setErrorMessage('Google hisobiga ulanib bo‘lmadi')
+                     }
+                  }
+               },
+               error_callback: () => {
+                  openGoogleOAuthPopup()
+               },
+            })
+
+            tokenClient.requestAccessToken({ prompt: 'select_account' })
+            return
+         }
+      } catch (gisErr) {
+         console.warn('GIS init skipped, falling back to popup:', gisErr)
+      }
+
+      // Default: Open official accounts.google.com OAuth popup/redirect
+      await openGoogleOAuthPopup()
+   }
+
+   // Send token/credentials to backend for automatic profile resolution and session creation
+   async function executeGoogleAuthPayload(payload: { accessToken?: string; idToken?: string; code?: string }) {
       try {
          setIsGoogleLoading(true)
          setErrorMessage(null)
@@ -182,11 +266,7 @@ export function UserAuthForm({
          const res = await fetch('/api/auth/google', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               email: targetEmail.trim().toLowerCase(),
-               name: targetName || targetEmail.split('@')[0],
-               idToken,
-            }),
+            body: JSON.stringify(payload),
          })
 
          const data = await res.json()
@@ -196,18 +276,18 @@ export function UserAuthForm({
 
          if (typeof window !== 'undefined') {
             localStorage.setItem('logged_in', 'true')
-            localStorage.setItem('user_name', data.user?.name || targetName || targetEmail.split('@')[0])
-            localStorage.setItem('user_email', data.user?.email || targetEmail)
+            localStorage.setItem('user_name', data.user?.name || 'Foydalanuvchi')
+            if (data.user?.email) localStorage.setItem('user_email', data.user.email)
+            if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
             localStorage.setItem('is_admin', data.user?.isAdmin ? 'true' : 'false')
             localStorage.setItem('is_super_admin', data.user?.isSuperAdmin ? 'true' : 'false')
-            if (data.user?.role) localStorage.setItem('user_role', data.user.role)
+            localStorage.setItem('user_role', data.user?.role || 'USER')
             document.cookie = 'logged-in=true; path=/; max-age=2592000;'
             document.cookie = `is_admin=${data.user?.isAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
             document.cookie = `is_super_admin=${data.user?.isSuperAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
             window.dispatchEvent(new Event('auth-change'))
          }
 
-         setShowGoogleModal(false)
          if (data.user?.isAdmin) {
             toast.success(data.user?.isSuperAdmin ? 'Bosh administrator sifatida kirdingiz!' : 'Admin sifatida kirdingiz!')
             window.location.assign('/admin')
@@ -1258,85 +1338,7 @@ export function UserAuthForm({
             )}
          </div>
 
-         {/* ============================================================ */}
-         {/* GOOGLE ACCOUNT SIGN-IN MODAL (Zero-friction guarantee) */}
-         {/* ============================================================ */}
-         {showGoogleModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-               <div className="bg-white dark:bg-neutral-900 border rounded-2xl p-6 w-full max-w-md shadow-2xl space-y-5 animate-in zoom-in-95 duration-150">
-                  <div className="flex items-center justify-between pb-3 border-b">
-                     <div className="flex items-center gap-2.5">
-                        <GoogleIcon className="h-5 w-5" />
-                        <h3 className="font-['Space_Grotesk',sans-serif] font-bold text-base text-foreground">
-                           Google orqali kirish
-                        </h3>
-                     </div>
-                     <button
-                        type="button"
-                        onClick={() => setShowGoogleModal(false)}
-                        className="text-muted-foreground hover:text-foreground p-1 rounded-full cursor-pointer"
-                     >
-                        <X className="h-4 w-4" />
-                     </button>
-                  </div>
 
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                     Google hisobingiz orqali platformaga kiring. Quyida Google emailingizni kiriting:
-                  </p>
-
-                  {/* Input for Google email & name */}
-                  <div className="space-y-3">
-                     <div>
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
-                           Ism va familiyangiz (ixtiyoriy):
-                        </label>
-                        <input
-                           type="text"
-                           value={googleModalName}
-                           onChange={(e) => setGoogleModalName(e.target.value)}
-                           placeholder="Ismingiz"
-                           className="w-full px-3 py-2 text-xs border rounded-lg bg-background text-foreground"
-                        />
-                     </div>
-                     <div>
-                        <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block mb-1">
-                           Google Gmail / Email manzilingiz *:
-                        </label>
-                        <input
-                           type="email"
-                           value={googleModalEmail}
-                           onChange={(e) => setGoogleModalEmail(e.target.value)}
-                           placeholder="sizning.hisobingiz@gmail.com"
-                           className="w-full px-3 py-2 text-xs border rounded-lg bg-background text-foreground"
-                        />
-                     </div>
-                  </div>
-
-                  {/* Buttons */}
-                  <div className="space-y-2 pt-2">
-                     <button
-                        type="button"
-                        disabled={isGoogleLoading || !googleModalEmail.includes('@')}
-                        onClick={() => executeGoogleLogin(googleModalEmail, googleModalName)}
-                        className="w-full py-2.5 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-xs rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-                     >
-                        {isGoogleLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        <span>Google orqali tizimga kirish</span>
-                     </button>
-
-                     <a
-                        href="https://accounts.google.com"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2 px-4 border text-muted-foreground hover:text-foreground text-[11px] font-medium rounded-lg flex items-center justify-center gap-1.5 transition-colors"
-                     >
-                        <ExternalLink className="h-3 w-3" />
-                        Google rasmiy sahifasini ochish (accounts.google.com)
-                     </a>
-                  </div>
-               </div>
-            </div>
-         )}
       </div>
    )
 }
