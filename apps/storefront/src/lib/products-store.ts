@@ -205,6 +205,34 @@ function getProductsDataPath(): string {
    }
 }
 
+function getCategoriesDataPath(): string {
+   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'categories.json')
+   const candidate2 = path.join(process.cwd(), 'data', 'categories.json')
+   try {
+      if (fs.existsSync(path.dirname(candidate1))) return candidate1
+      if (!fs.existsSync(path.dirname(candidate2))) {
+         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
+      }
+      return candidate2
+   } catch {
+      return candidate2
+   }
+}
+
+function getBrandsDataPath(): string {
+   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'brands.json')
+   const candidate2 = path.join(process.cwd(), 'data', 'brands.json')
+   try {
+      if (fs.existsSync(path.dirname(candidate1))) return candidate1
+      if (!fs.existsSync(path.dirname(candidate2))) {
+         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
+      }
+      return candidate2
+   } catch {
+      return candidate2
+   }
+}
+
 function loadProductsFromDisk(): ProductItem[] | null {
    try {
       const p = getProductsDataPath()
@@ -221,6 +249,38 @@ function loadProductsFromDisk(): ProductItem[] | null {
    return null
 }
 
+function loadCategoriesFromDisk(): ProductCategory[] | null {
+   try {
+      const p = getCategoriesDataPath()
+      if (fs.existsSync(p)) {
+         const raw = fs.readFileSync(p, 'utf8')
+         const parsed = JSON.parse(raw)
+         if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed
+         }
+      }
+   } catch (err) {
+      console.warn('[ProductsStore] Failed to load categories from disk:', err)
+   }
+   return null
+}
+
+function loadBrandsFromDisk(): ProductBrand[] | null {
+   try {
+      const p = getBrandsDataPath()
+      if (fs.existsSync(p)) {
+         const raw = fs.readFileSync(p, 'utf8')
+         const parsed = JSON.parse(raw)
+         if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed
+         }
+      }
+   } catch (err) {
+      console.warn('[ProductsStore] Failed to load brands from disk:', err)
+   }
+   return null
+}
+
 export function saveProductsToDisk(): void {
    try {
       const p = getProductsDataPath()
@@ -229,13 +289,167 @@ export function saveProductsToDisk(): void {
       }
       fs.writeFileSync(p, JSON.stringify(getStorefrontProducts(), null, 2), 'utf8')
    } catch (err) {
-      console.warn('[ProductsStore] Failed to write to disk:', err)
+      console.warn('[ProductsStore] Failed to write products to disk:', err)
+   }
+}
+
+export function saveCategoriesToDisk(): void {
+   try {
+      const p = getCategoriesDataPath()
+      if (!fs.existsSync(path.dirname(p))) {
+         fs.mkdirSync(path.dirname(p), { recursive: true })
+      }
+      fs.writeFileSync(p, JSON.stringify(getAllCategories(), null, 2), 'utf8')
+   } catch (err) {
+      console.warn('[ProductsStore] Failed to write categories to disk:', err)
+   }
+}
+
+export function saveBrandsToDisk(): void {
+   try {
+      const p = getBrandsDataPath()
+      if (!fs.existsSync(path.dirname(p))) {
+         fs.mkdirSync(path.dirname(p), { recursive: true })
+      }
+      fs.writeFileSync(p, JSON.stringify(getAllBrands(), null, 2), 'utf8')
+   } catch (err) {
+      console.warn('[ProductsStore] Failed to write brands to disk:', err)
    }
 }
 
 declare global {
    // eslint-disable-next-line no-var
    var __storefrontProductsList: ProductItem[] | undefined
+   // eslint-disable-next-line no-var
+   var __storefrontCategoriesList: ProductCategory[] | undefined
+   // eslint-disable-next-line no-var
+   var __storefrontBrandsList: ProductBrand[] | undefined
+}
+
+export function getAllCategories(): ProductCategory[] {
+   if (!global.__storefrontCategoriesList) {
+      const fromDisk = loadCategoriesFromDisk()
+      global.__storefrontCategoriesList = fromDisk && fromDisk.length > 0 ? fromDisk : [...defaultCategories]
+      saveCategoriesToDisk()
+   }
+   return global.__storefrontCategoriesList
+}
+
+export function getAllBrands(): ProductBrand[] {
+   if (!global.__storefrontBrandsList) {
+      const fromDisk = loadBrandsFromDisk()
+      global.__storefrontBrandsList = fromDisk && fromDisk.length > 0 ? fromDisk : [...defaultBrands]
+      saveBrandsToDisk()
+   }
+   return global.__storefrontBrandsList
+}
+
+export function createCategory(data: {
+   title: string
+   description?: string
+}): ProductCategory {
+   const categories = getAllCategories()
+   const cleanTitle = String(data.title || '').trim() || 'Yangi kategoriya'
+   const cleanDesc = String(data.description || '').trim()
+
+   // Generate ID
+   const slug = cleanTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'cat'
+   const id = `cat_${slug}_${Math.random().toString(36).substring(2, 6)}`
+
+   const newCat: ProductCategory = {
+      id,
+      title: cleanTitle,
+      description: cleanDesc,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+   }
+
+   categories.push(newCat)
+   saveCategoriesToDisk()
+   return newCat
+}
+
+export function updateCategory(id: string, updates: Partial<ProductCategory>): ProductCategory | null {
+   const categories = getAllCategories()
+   const idx = categories.findIndex((c) => String(c.id).toLowerCase() === String(id).toLowerCase())
+   if (idx === -1) return null
+
+   const updated: ProductCategory = {
+      ...categories[idx],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+   }
+   categories[idx] = updated
+   saveCategoriesToDisk()
+   return updated
+}
+
+export function deleteCategory(id: string): boolean {
+   const categories = getAllCategories()
+   const idx = categories.findIndex((c) => String(c.id).toLowerCase() === String(id).toLowerCase())
+   if (idx !== -1) {
+      categories.splice(idx, 1)
+      saveCategoriesToDisk()
+      return true
+   }
+   return false
+}
+
+export function createBrand(data: {
+   title: string
+   description?: string
+   logo?: string
+}): ProductBrand {
+   const brands = getAllBrands()
+   const cleanTitle = String(data.title || '').trim() || 'Yangi brend'
+   const cleanDesc = String(data.description || '').trim()
+   const cleanLogo = String(data.logo || '').trim() || 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png'
+
+   const slug = cleanTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'brand'
+   const id = `brand_${slug}_${Math.random().toString(36).substring(2, 6)}`
+
+   const newBrand: ProductBrand = {
+      id,
+      title: cleanTitle,
+      description: cleanDesc,
+      logo: cleanLogo,
+      products: [],
+   }
+
+   brands.push(newBrand)
+   saveBrandsToDisk()
+   return newBrand
+}
+
+export function updateBrand(id: string, updates: Partial<ProductBrand>): ProductBrand | null {
+   const brands = getAllBrands()
+   const idx = brands.findIndex((b) => String(b.id).toLowerCase() === String(id).toLowerCase())
+   if (idx === -1) return null
+
+   const updated: ProductBrand = {
+      ...brands[idx],
+      ...updates,
+   }
+   brands[idx] = updated
+   saveBrandsToDisk()
+   return updated
+}
+
+export function deleteBrand(id: string): boolean {
+   const brands = getAllBrands()
+   const idx = brands.findIndex((b) => String(b.id).toLowerCase() === String(id).toLowerCase())
+   if (idx !== -1) {
+      brands.splice(idx, 1)
+      saveBrandsToDisk()
+      return true
+   }
+   return false
 }
 
 export function getStorefrontProducts(): ProductItem[] {
@@ -270,6 +484,8 @@ export function createProduct(data: {
    isAvailable?: boolean
 }): ProductItem {
    const products = getStorefrontProducts()
+   const allBrands = getAllBrands()
+   const allCategories = getAllCategories()
 
    const cleanTitle = String(data.title || '').trim() || 'Yangi mahsulot'
    const numPrice = Number(data.price) || 50
@@ -278,24 +494,24 @@ export function createProduct(data: {
    const numStock = Number(data.stock) || 1
 
    // Resolve Brand
-   let brand = defaultBrands.find((b) => b.id === data.brandId)
+   let brand = allBrands.find((b) => b.id === data.brandId)
    if (!brand) {
-      brand = defaultBrands.find((b) => b.title.toLowerCase() === String(data.brandId || '').toLowerCase())
+      brand = allBrands.find((b) => b.title.toLowerCase() === String(data.brandId || '').toLowerCase())
    }
    if (!brand) {
-      brand = defaultBrands[0]
+      brand = allBrands[0] || defaultBrands[0]
    }
 
    // Resolve Categories
    let categories: ProductCategory[] = []
    if (Array.isArray(data.categoryIds) && data.categoryIds.length > 0) {
-      categories = defaultCategories.filter((c) => data.categoryIds?.includes(c.id))
+      categories = allCategories.filter((c) => data.categoryIds?.includes(c.id))
    } else if (typeof data.categoryIds === 'string' && data.categoryIds.trim()) {
       const parts = data.categoryIds.split(',').map((s) => s.trim().toLowerCase())
-      categories = defaultCategories.filter((c) => parts.includes(c.id.toLowerCase()) || parts.includes(c.title.toLowerCase()))
+      categories = allCategories.filter((c) => parts.includes(c.id.toLowerCase()) || parts.includes(c.title.toLowerCase()))
    }
    if (categories.length === 0) {
-      categories = [defaultCategories[0]]
+      categories = [allCategories[0] || defaultCategories[0]]
    }
 
    // Resolve Images
@@ -364,12 +580,4 @@ export function deleteProduct(id: string): boolean {
       return true
    }
    return false
-}
-
-export function getAllCategories(): ProductCategory[] {
-   return defaultCategories
-}
-
-export function getAllBrands(): ProductBrand[] {
-   return defaultBrands
 }

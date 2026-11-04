@@ -36,6 +36,9 @@ import {
    Layers,
    Tag,
    Box,
+   Award,
+   FolderPlus,
+   X,
 } from 'lucide-react'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { toast } from 'react-hot-toast'
@@ -103,7 +106,7 @@ export default function AdminDashboardPage() {
       }
    }
 
-   const [activeTab, setActiveTab] = useState<'products' | 'rentals' | 'permissions' | 'overview' | 'users' | 'news'>('products')
+   const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'brands' | 'rentals' | 'permissions' | 'overview' | 'users' | 'news'>('products')
    const [adminEmails, setAdminEmails] = useState<string[]>([])
    const [newEmail, setNewEmail] = useState('')
    const [isLoadingEmails, setIsLoadingEmails] = useState(false)
@@ -121,6 +124,23 @@ export default function AdminDashboardPage() {
    const [productSearch, setProductSearch] = useState('')
    const [productCategoryFilter, setProductCategoryFilter] = useState('all')
    const [deletingProductId, setDeletingProductId] = useState<string | null>(null)
+
+   // Category management state
+   const [isLoadingCategories, setIsLoadingCategories] = useState(false)
+   const [isSubmittingCat, setIsSubmittingCat] = useState(false)
+   const [deletingCatId, setDeletingCatId] = useState<string | null>(null)
+   const [newCatTitle, setNewCatTitle] = useState('')
+   const [newCatDesc, setNewCatDesc] = useState('')
+   const [showAddCatModal, setShowAddCatModal] = useState(false)
+
+   // Brand management state
+   const [isLoadingBrands, setIsLoadingBrands] = useState(false)
+   const [isSubmittingBrand, setIsSubmittingBrand] = useState(false)
+   const [deletingBrandId, setDeletingBrandId] = useState<string | null>(null)
+   const [newBrandTitle, setNewBrandTitle] = useState('')
+   const [newBrandDesc, setNewBrandDesc] = useState('')
+   const [newBrandLogo, setNewBrandLogo] = useState('https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png')
+   const [showAddBrandModal, setShowAddBrandModal] = useState(false)
 
    // Product form fields
    const [prodTitle, setProdTitle] = useState('')
@@ -161,6 +181,8 @@ export default function AdminDashboardPage() {
    // Initial check and fetch
    useEffect(() => {
       fetchProducts()
+      fetchCategories()
+      fetchBrands()
       fetchRentals()
       fetchAdminEmails()
       fetchUsers()
@@ -187,6 +209,163 @@ export default function AdminDashboardPage() {
          console.error('Failed to load products:', err)
       } finally {
          setIsLoadingProducts(false)
+      }
+   }
+
+   async function fetchCategories() {
+      try {
+         setIsLoadingCategories(true)
+         const res = await fetch('/api/admin/categories', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setCategoriesList(data.categories || [])
+         }
+      } catch (err) {
+         console.error('Failed to load categories:', err)
+      } finally {
+         setIsLoadingCategories(false)
+      }
+   }
+
+   async function fetchBrands() {
+      try {
+         setIsLoadingBrands(true)
+         const res = await fetch('/api/admin/brands', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setBrandsList(data.brands || [])
+         }
+      } catch (err) {
+         console.error('Failed to load brands:', err)
+      } finally {
+         setIsLoadingBrands(false)
+      }
+   }
+
+   async function handleCreateCategory(e?: React.FormEvent) {
+      if (e) e.preventDefault()
+      if (!newCatTitle.trim()) {
+         toast.error('Kategoriya nomini kiriting')
+         return
+      }
+
+      try {
+         setIsSubmittingCat(true)
+         const res = await fetch('/api/admin/categories', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               title: newCatTitle.trim(),
+               description: newCatDesc.trim(),
+            }),
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'Kategoriya kiritishda xatolik')
+         }
+
+         toast.success(data.message || 'Kategoriya muvaffaqiyatli saqlandi!')
+         setNewCatTitle('')
+         setNewCatDesc('')
+         setShowAddCatModal(false)
+         if (data.category?.id) {
+            setProdCategoryId(data.category.id)
+         }
+         fetchCategories()
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setIsSubmittingCat(false)
+      }
+   }
+
+   async function handleDeleteCategory(id: string, title: string) {
+      if (!confirm(`"${title}" kategoriyasini o‘chirmoqchimisiz?`)) return
+
+      try {
+         setDeletingCatId(id)
+         const res = await fetch(`/api/admin/categories?id=${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'O‘chirishda xatolik')
+         }
+
+         toast.success('Kategoriya o‘chirildi')
+         fetchCategories()
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setDeletingCatId(null)
+      }
+   }
+
+   async function handleCreateBrand(e?: React.FormEvent) {
+      if (e) e.preventDefault()
+      if (!newBrandTitle.trim()) {
+         toast.error('Brend nomini kiriting')
+         return
+      }
+
+      try {
+         setIsSubmittingBrand(true)
+         const res = await fetch('/api/admin/brands', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               title: newBrandTitle.trim(),
+               description: newBrandDesc.trim(),
+               logo: newBrandLogo.trim(),
+            }),
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'Brend kiritishda xatolik')
+         }
+
+         toast.success(data.message || 'Brend muvaffaqiyatli saqlandi!')
+         setNewBrandTitle('')
+         setNewBrandDesc('')
+         setShowAddBrandModal(false)
+         if (data.brand?.id) {
+            setProdBrandId(data.brand.id)
+         }
+         fetchBrands()
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setIsSubmittingBrand(false)
+      }
+   }
+
+   async function handleDeleteBrand(id: string, title: string) {
+      if (!confirm(`"${title}" brendini o‘chirmoqchimisiz?`)) return
+
+      try {
+         setDeletingBrandId(id)
+         const res = await fetch(`/api/admin/brands?id=${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'O‘chirishda xatolik')
+         }
+
+         toast.success('Brend o‘chirildi')
+         fetchBrands()
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setDeletingBrandId(null)
       }
    }
 
@@ -674,10 +853,48 @@ export default function AdminDashboardPage() {
                   )}
                >
                   <Box className="h-4 w-4" />
-                  <span>Mahsulotlar boshqaruvi</span>
+                  <span>Mahsulotlar</span>
                   {productsList.length > 0 && (
                      <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20">
                         {productsList.length}
+                     </span>
+                  )}
+               </button>
+
+               <button
+                  type="button"
+                  onClick={() => setActiveTab('categories')}
+                  className={cn(
+                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
+                     activeTab === 'categories'
+                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  )}
+               >
+                  <Tag className="h-4 w-4" />
+                  <span>Kategoriyalar</span>
+                  {categoriesList.length > 0 && (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20">
+                        {categoriesList.length}
+                     </span>
+                  )}
+               </button>
+
+               <button
+                  type="button"
+                  onClick={() => setActiveTab('brands')}
+                  className={cn(
+                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
+                     activeTab === 'brands'
+                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  )}
+               >
+                  <Award className="h-4 w-4" />
+                  <span>Brendlar</span>
+                  {brandsList.length > 0 && (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20">
+                        {brandsList.length}
                      </span>
                   )}
                </button>
@@ -1093,14 +1310,32 @@ export default function AdminDashboardPage() {
                            Ushbu bo‘limda yangi arenda mahsulotlarini kiritishingiz, narx va zaloglarini belgilashingiz hamda mavjudligini boshqarishingiz mumkin. Kiritilgan mahsulotlar <b>bosh sahifada</b> va <b>katalogda</b> darhol ko‘rinadi hamda diskda doimiy saqlanadi.
                         </p>
                      </div>
-                     <button
-                        type="button"
-                        onClick={() => setShowAddProductForm(!showAddProductForm)}
-                        className="py-2.5 px-4 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95 shrink-0"
-                     >
-                        <PlusCircle className="h-4 w-4" />
-                        <span>{showAddProductForm ? 'Formani yopish' : '+ Yangi mahsulot kiritish'}</span>
-                     </button>
+                     <div className="flex flex-wrap items-center gap-2">
+                        <button
+                           type="button"
+                           onClick={() => setActiveTab('categories')}
+                           className="py-2.5 px-3.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white/80 dark:bg-neutral-800 text-foreground font-semibold text-xs transition-all flex items-center gap-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer shadow-xs shrink-0"
+                        >
+                           <Tag className="h-3.5 w-3.5 text-[#E3B04B]" />
+                           <span>Kategoriyalar ({categoriesList.length})</span>
+                        </button>
+                        <button
+                           type="button"
+                           onClick={() => setActiveTab('brands')}
+                           className="py-2.5 px-3.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white/80 dark:bg-neutral-800 text-foreground font-semibold text-xs transition-all flex items-center gap-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-700 cursor-pointer shadow-xs shrink-0"
+                        >
+                           <Award className="h-3.5 w-3.5 text-[#E3B04B]" />
+                           <span>Brendlar ({brandsList.length})</span>
+                        </button>
+                        <button
+                           type="button"
+                           onClick={() => setShowAddProductForm(!showAddProductForm)}
+                           className="py-2.5 px-4 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95 shrink-0"
+                        >
+                           <PlusCircle className="h-4 w-4" />
+                           <span>{showAddProductForm ? 'Formani yopish' : '+ Yangi mahsulot kiritish'}</span>
+                        </button>
+                     </div>
                   </div>
 
                   {/* Add Product Form (Collapsible) */}
@@ -1137,9 +1372,19 @@ export default function AdminDashboardPage() {
 
                               {/* Brand */}
                               <div className="space-y-1.5">
-                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                                    Brend / Ishlab chiqaruvchi
-                                 </label>
+                                 <div className="flex items-center justify-between">
+                                    <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                       Brend / Ishlab chiqaruvchi
+                                    </label>
+                                    <button
+                                       type="button"
+                                       onClick={() => setShowAddBrandModal(true)}
+                                       className="text-[10px] text-[#E3B04B] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                                    >
+                                       <PlusCircle className="h-3 w-3" />
+                                       <span>+ Yangi brend</span>
+                                    </button>
+                                 </div>
                                  <select
                                     value={prodBrandId}
                                     onChange={(e) => setProdBrandId(e.target.value)}
@@ -1211,9 +1456,19 @@ export default function AdminDashboardPage() {
 
                               {/* Category */}
                               <div className="sm:col-span-2 space-y-1.5">
-                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                                    Kategoriya
-                                 </label>
+                                 <div className="flex items-center justify-between">
+                                    <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                       Kategoriya
+                                    </label>
+                                    <button
+                                       type="button"
+                                       onClick={() => setShowAddCatModal(true)}
+                                       className="text-[10px] text-[#E3B04B] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                                    >
+                                       <PlusCircle className="h-3 w-3" />
+                                       <span>+ Yangi kategoriya</span>
+                                    </button>
+                                 </div>
                                  <select
                                     value={prodCategoryId}
                                     onChange={(e) => setProdCategoryId(e.target.value)}
@@ -1583,6 +1838,336 @@ export default function AdminDashboardPage() {
                            </button>
                         </div>
                      )}
+                  </div>
+               </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* TAB: CATEGORIES MANAGEMENT (KATEGORIYALARNI BOSHQARISH) */}
+            {/* ============================================================ */}
+            {activeTab === 'categories' && (
+               <div className="space-y-6 animate-in fade-in">
+                  <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#E3B04B]/10 to-transparent border border-[#E3B04B]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                     <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                           <Tag className="h-5 w-5 text-[#E3B04B]" />
+                           <h2 className="font-['Space_Grotesk',sans-serif] font-bold text-base sm:text-lg text-foreground">
+                              Kategoriyalarni Boshqarish va Yangi Kategoriya Kiritish
+                           </h2>
+                        </div>
+                        <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                           Ushbu bo‘limda yangi ijara kategoriyalarini yaratishingiz, ularning nomini va tavsifini boshqarishingiz yoki o‘chirishingiz mumkin. Kategoriya doimiy ravishda diskda saqlanadi va mahsulot kiritishda darhol tanlash imkoni bo‘ladi.
+                        </p>
+                     </div>
+                     <button
+                        type="button"
+                        onClick={() => setShowAddCatModal(true)}
+                        className="py-2.5 px-4 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95 shrink-0"
+                     >
+                        <PlusCircle className="h-4 w-4" />
+                        <span>+ Yangi kategoriya qo‘shish</span>
+                     </button>
+                  </div>
+
+                  {/* Add Category Card / Inline Form */}
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+                     <div className="flex items-center gap-2 pb-2 border-b border-neutral-100 dark:border-neutral-800">
+                        <FolderPlus className="h-4 w-4 text-[#E3B04B]" />
+                        <h3 className="font-bold text-sm text-foreground">
+                           Yangi Kategoriya Yaratish
+                        </h3>
+                     </div>
+
+                     <form onSubmit={handleCreateCategory} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Kategoriya Nomi *
+                              </label>
+                              <input
+                                 type="text"
+                                 required
+                                 value={newCatTitle}
+                                 onChange={(e) => setNewCatTitle(e.target.value)}
+                                 placeholder="Masalan: Foto & Video Texnika"
+                                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                              />
+                           </div>
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Qisqacha Tavsif (Ixtiyoriy)
+                              </label>
+                              <input
+                                 type="text"
+                                 value={newCatDesc}
+                                 onChange={(e) => setNewCatDesc(e.target.value)}
+                                 placeholder="Masalan: Professional suratga olish va video uskunalar"
+                                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                              />
+                           </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                           <button
+                              type="submit"
+                              disabled={isSubmittingCat}
+                              className="py-2.5 px-6 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-50"
+                           >
+                              {isSubmittingCat ? (
+                                 <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Saqlanmoqda...</span>
+                                 </>
+                              ) : (
+                                 <>
+                                    <Check className="h-4 w-4" />
+                                    <span>Kategoriyani saqlash</span>
+                                 </>
+                              )}
+                           </button>
+                        </div>
+                     </form>
+                  </div>
+
+                  {/* Categories Table */}
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-xs">
+                     <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                           <Tag className="h-4 w-4 text-[#E3B04B]" />
+                           <h3 className="font-bold text-sm text-foreground">
+                              Mavjud Kategoriyalar ({categoriesList.length})
+                           </h3>
+                        </div>
+                        <button
+                           type="button"
+                           onClick={fetchCategories}
+                           className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-muted-foreground transition-colors cursor-pointer"
+                           title="Yangilash"
+                        >
+                           <RefreshCw className={cn("h-3.5 w-3.5", isLoadingCategories && "animate-spin")} />
+                        </button>
+                     </div>
+
+                     <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs">
+                           <thead>
+                              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/50 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                 <th className="py-3 px-4">Kategoriya Nomi</th>
+                                 <th className="py-3 px-4">ID Identifikatori</th>
+                                 <th className="py-3 px-4">Tavsifi</th>
+                                 <th className="py-3 px-4">Mahsulotlar soni</th>
+                                 <th className="py-3 px-4 text-right">Amallar</th>
+                              </tr>
+                           </thead>
+                           <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                              {categoriesList.map((cat) => (
+                                 <tr key={cat.id} className="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 transition-colors">
+                                    <td className="py-3 px-4 font-bold text-foreground">
+                                       <div className="flex items-center gap-2">
+                                          <span className="p-1.5 rounded-lg bg-[#E3B04B]/10 text-[#E3B04B]">
+                                             <Tag className="h-3.5 w-3.5" />
+                                          </span>
+                                          <span>{cat.title}</span>
+                                       </div>
+                                    </td>
+                                    <td className="py-3 px-4 font-mono text-[11px] text-muted-foreground">
+                                       {cat.id}
+                                    </td>
+                                    <td className="py-3 px-4 text-muted-foreground max-w-xs truncate">
+                                       {cat.description || '—'}
+                                    </td>
+                                    <td className="py-3 px-4">
+                                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 dark:bg-neutral-800 text-foreground">
+                                          {cat.productCount ?? productsList.filter(p => p.categories?.some((c: any) => c.id === cat.id)).length} ta mahsulot
+                                       </span>
+                                    </td>
+                                    <td className="py-3 px-4 text-right">
+                                       <button
+                                          type="button"
+                                          onClick={() => handleDeleteCategory(cat.id, cat.title)}
+                                          disabled={deletingCatId === cat.id}
+                                          className="p-1.5 rounded-lg border border-red-200 dark:border-red-900/40 hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+                                          title="O‘chirish"
+                                       >
+                                          {deletingCatId === cat.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                       </button>
+                                    </td>
+                                 </tr>
+                              ))}
+                           </tbody>
+                        </table>
+                     </div>
+                  </div>
+               </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* TAB: BRANDS MANAGEMENT (BRENDLARNI BOSHQARISH) */}
+            {/* ============================================================ */}
+            {activeTab === 'brands' && (
+               <div className="space-y-6 animate-in fade-in">
+                  <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#E3B04B]/10 to-transparent border border-[#E3B04B]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                     <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                           <Award className="h-5 w-5 text-[#E3B04B]" />
+                           <h2 className="font-['Space_Grotesk',sans-serif] font-bold text-base sm:text-lg text-foreground">
+                              Brendlarni Boshqarish va Yangi Brend Kiritish
+                           </h2>
+                        </div>
+                        <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                           Ushbu bo‘limda yangi brendlar (ishlab chiqaruvchilar)ni kiritishingiz, logotip va tavsiflarini boshqarishingiz mumkin. Barcha brendlar doimiy diskda saqlanadi va mahsulotlar kiritishda tanlanadi.
+                        </p>
+                     </div>
+                     <button
+                        type="button"
+                        onClick={() => setShowAddBrandModal(true)}
+                        className="py-2.5 px-4 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95 shrink-0"
+                     >
+                        <PlusCircle className="h-4 w-4" />
+                        <span>+ Yangi brend qo‘shish</span>
+                     </button>
+                  </div>
+
+                  {/* Add Brand Card / Inline Form */}
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+                     <div className="flex items-center gap-2 pb-2 border-b border-neutral-100 dark:border-neutral-800">
+                        <Award className="h-4 w-4 text-[#E3B04B]" />
+                        <h3 className="font-bold text-sm text-foreground">
+                           Yangi Brend Qo‘shish
+                        </h3>
+                     </div>
+
+                     <form onSubmit={handleCreateBrand} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Brend Nomi *
+                              </label>
+                              <input
+                                 type="text"
+                                 required
+                                 value={newBrandTitle}
+                                 onChange={(e) => setNewBrandTitle(e.target.value)}
+                                 placeholder="Masalan: Sony, DJI, Canon, Apple"
+                                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                              />
+                           </div>
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Tavsifi (Ixtiyoriy)
+                              </label>
+                              <input
+                                 type="text"
+                                 value={newBrandDesc}
+                                 onChange={(e) => setNewBrandDesc(e.target.value)}
+                                 placeholder="Masalan: Professional video texnika ishlab chiqaruvchisi"
+                                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                              />
+                           </div>
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Logotip URL Manzili
+                              </label>
+                              <div className="flex gap-2">
+                                 <input
+                                    type="url"
+                                    value={newBrandLogo}
+                                    onChange={(e) => setNewBrandLogo(e.target.value)}
+                                    placeholder="https://..."
+                                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 />
+                                 {newBrandLogo && (
+                                    <div className="h-10 w-10 rounded-lg overflow-hidden border shrink-0 bg-white p-1">
+                                       <img src={newBrandLogo} alt="Logo preview" className="h-full w-full object-contain" />
+                                    </div>
+                                 )}
+                              </div>
+                           </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                           <button
+                              type="submit"
+                              disabled={isSubmittingBrand}
+                              className="py-2.5 px-6 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-50"
+                           >
+                              {isSubmittingBrand ? (
+                                 <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Saqlanmoqda...</span>
+                                 </>
+                              ) : (
+                                 <>
+                                    <Check className="h-4 w-4" />
+                                    <span>Brendni saqlash</span>
+                                 </>
+                              )}
+                           </button>
+                        </div>
+                     </form>
+                  </div>
+
+                  {/* Brands Grid */}
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-hidden shadow-xs">
+                     <div className="p-4 sm:p-5 border-b border-neutral-200 dark:border-neutral-800 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                           <Award className="h-4 w-4 text-[#E3B04B]" />
+                           <h3 className="font-bold text-sm text-foreground">
+                              Mavjud Brendlar ({brandsList.length})
+                           </h3>
+                        </div>
+                        <button
+                           type="button"
+                           onClick={fetchBrands}
+                           className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-muted-foreground transition-colors cursor-pointer"
+                           title="Yangilash"
+                        >
+                           <RefreshCw className={cn("h-3.5 w-3.5", isLoadingBrands && "animate-spin")} />
+                        </button>
+                     </div>
+
+                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6">
+                        {brandsList.map((brand) => (
+                           <div
+                              key={brand.id}
+                              className="p-4 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/30 hover:border-[#E3B04B]/50 transition-all flex flex-col justify-between gap-3"
+                           >
+                              <div className="flex items-start gap-3">
+                                 <div className="h-12 w-12 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 p-2 shrink-0 flex items-center justify-center overflow-hidden">
+                                    {brand.logo ? (
+                                       <img src={brand.logo} alt={brand.title} className="max-h-full max-w-full object-contain" />
+                                    ) : (
+                                       <Award className="h-6 w-6 text-[#E3B04B]" />
+                                    )}
+                                 </div>
+                                 <div className="min-w-0 flex-1">
+                                    <h4 className="font-bold text-sm text-foreground truncate">{brand.title}</h4>
+                                    <p className="text-[11px] text-muted-foreground line-clamp-2 mt-0.5">
+                                       {brand.description || 'Tavsif mavjud emas'}
+                                    </p>
+                                    <span className="inline-block mt-2 font-mono text-[10px] text-muted-foreground bg-neutral-200/50 dark:bg-neutral-700/50 px-2 py-0.5 rounded-md">
+                                       {brand.id}
+                                    </span>
+                                 </div>
+                              </div>
+
+                              <div className="pt-2 border-t border-neutral-200/60 dark:border-neutral-700/60 flex items-center justify-between text-xs">
+                                 <span className="text-[11px] font-medium text-muted-foreground">
+                                    {brand.productCount ?? productsList.filter(p => String(p.brandId || p.brand?.id) === brand.id).length} ta mahsulot
+                                 </span>
+                                 <button
+                                    type="button"
+                                    onClick={() => handleDeleteBrand(brand.id, brand.title)}
+                                    disabled={deletingBrandId === brand.id}
+                                    className="p-1.5 rounded-lg border border-red-200 dark:border-red-900/40 hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+                                    title="Brendni o‘chirish"
+                                 >
+                                    {deletingBrandId === brand.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                 </button>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
                   </div>
                </div>
             )}
@@ -2059,6 +2644,165 @@ export default function AdminDashboardPage() {
                            ))}
                         </div>
                      )}
+                  </div>
+               </div>
+            )}
+
+            {/* Quick Add Category Modal */}
+            {showAddCatModal && (
+               <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                     <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                        <div className="flex items-center gap-2">
+                           <Tag className="h-5 w-5 text-[#E3B04B]" />
+                           <h3 className="font-bold text-sm sm:text-base text-foreground">
+                              Yangi Kategoriya Qo‘shish
+                           </h3>
+                        </div>
+                        <button
+                           type="button"
+                           onClick={() => setShowAddCatModal(false)}
+                           className="p-1 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                           <X className="h-4 w-4" />
+                        </button>
+                     </div>
+
+                     <form onSubmit={handleCreateCategory} className="space-y-4">
+                        <div className="space-y-1.5">
+                           <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                              Kategoriya Nomi *
+                           </label>
+                           <input
+                              type="text"
+                              required
+                              autoFocus
+                              value={newCatTitle}
+                              onChange={(e) => setNewCatTitle(e.target.value)}
+                              placeholder="Masalan: Foto & Video Texnika"
+                              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                           />
+                        </div>
+                        <div className="space-y-1.5">
+                           <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                              Qisqacha Tavsif (Ixtiyoriy)
+                           </label>
+                           <input
+                              type="text"
+                              value={newCatDesc}
+                              onChange={(e) => setNewCatDesc(e.target.value)}
+                              placeholder="Masalan: Professional video va kameralar"
+                              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                           />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-2">
+                           <button
+                              type="button"
+                              onClick={() => setShowAddCatModal(false)}
+                              className="py-2 px-4 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                           >
+                              Bekor qilish
+                           </button>
+                           <button
+                              type="submit"
+                              disabled={isSubmittingCat}
+                              className="py-2 px-5 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                           >
+                              {isSubmittingCat ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                              <span>Saqlash</span>
+                           </button>
+                        </div>
+                     </form>
+                  </div>
+               </div>
+            )}
+
+            {/* Quick Add Brand Modal */}
+            {showAddBrandModal && (
+               <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+                     <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                        <div className="flex items-center gap-2">
+                           <Award className="h-5 w-5 text-[#E3B04B]" />
+                           <h3 className="font-bold text-sm sm:text-base text-foreground">
+                              Yangi Brend Qo‘shish
+                           </h3>
+                        </div>
+                        <button
+                           type="button"
+                           onClick={() => setShowAddBrandModal(false)}
+                           className="p-1 rounded-lg text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                           <X className="h-4 w-4" />
+                        </button>
+                     </div>
+
+                     <form onSubmit={handleCreateBrand} className="space-y-4">
+                        <div className="space-y-1.5">
+                           <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                              Brend Nomi *
+                           </label>
+                           <input
+                              type="text"
+                              required
+                              autoFocus
+                              value={newBrandTitle}
+                              onChange={(e) => setNewBrandTitle(e.target.value)}
+                              placeholder="Masalan: Sony, DJI, Canon"
+                              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                           />
+                        </div>
+                        <div className="space-y-1.5">
+                           <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                              Tavsifi (Ixtiyoriy)
+                           </label>
+                           <input
+                              type="text"
+                              value={newBrandDesc}
+                              onChange={(e) => setNewBrandDesc(e.target.value)}
+                              placeholder="Masalan: Professional kino va surat uskunalari"
+                              className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                           />
+                        </div>
+                        <div className="space-y-1.5">
+                           <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                              Logotip URL Manzili
+                           </label>
+                           <div className="flex gap-2">
+                              <input
+                                 type="url"
+                                 value={newBrandLogo}
+                                 onChange={(e) => setNewBrandLogo(e.target.value)}
+                                 placeholder="https://..."
+                                 className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                              />
+                              {newBrandLogo && (
+                                 <div className="h-10 w-10 rounded-lg overflow-hidden border shrink-0 bg-white p-1">
+                                    <img src={newBrandLogo} alt="Logo" className="h-full w-full object-contain" />
+                                 </div>
+                              )}
+                           </div>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-2">
+                           <button
+                              type="button"
+                              onClick={() => setShowAddBrandModal(false)}
+                              className="py-2 px-4 rounded-xl border border-neutral-200 dark:border-neutral-700 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer"
+                           >
+                              Bekor qilish
+                           </button>
+                           <button
+                              type="submit"
+                              disabled={isSubmittingBrand}
+                              className="py-2 px-5 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                           >
+                              {isSubmittingBrand ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                              <span>Saqlash</span>
+                           </button>
+                        </div>
+                     </form>
                   </div>
                </div>
             )}

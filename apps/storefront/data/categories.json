@@ -1,0 +1,44 @@
+[
+  {
+    "id": "cat_electronics",
+    "title": "Electronics",
+    "description": "Gadgets and electronic devices"
+  },
+  {
+    "id": "cat_clothing",
+    "title": "Clothing",
+    "description": "Apparel and fashion wear"
+  },
+  {
+    "id": "cat_books",
+    "title": "Books",
+    "description": "Books and literature"
+  },
+  {
+    "id": "cat_home",
+    "title": "Home & Kitchen",
+    "description": "Home appliances and decor"
+  },
+  {
+    "id": "cat_toys",
+    "title": "Toys",
+    "description": "Toys and games"
+  },
+  {
+    "id": "cat_jewelery",
+    "title": "Jewelery",
+    "description": "Precious items and jewelry"
+  },
+  {
+    "id": "cat_accessories",
+    "title": "Accessories",
+    "description": "Everyday accessories"
+  },
+  {
+    "id": "cat_foto_video_texnika_i0h6",
+    "title": "Foto & Video Texnika",
+    "description": "Kameralar va video uskunalar",
+    "createdAt": "2026-11-04T11:22:26.975Z",
+    "updatedAt": "2026-11-04T11:22:26.975Z"
+  }
+]

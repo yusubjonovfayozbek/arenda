@@ -1,0 +1,51 @@
+[
+  {
+    "id": "brand_bkid",
+    "title": "BKID",
+    "description": "Design studio accessories",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_bo",
+    "title": "Bang and Olufsen",
+    "description": "High-end audio products",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_at",
+    "title": "Audio Technica",
+    "description": "Audio equipment specialist",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_monocle",
+    "title": "Monocle",
+    "description": "Lifestyle footwear and apparel",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_zone2",
+    "title": "Zone2",
+    "description": "Watches and timepieces",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_ch",
+    "title": "Carl Hauser",
+    "description": "Minimalist industrial technology",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_bright",
+    "title": "Bright",
+    "description": "Vibrant protective gear",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+  },
+  {
+    "id": "brand_sony_alpha_ks5k",
+    "title": "Sony Alpha",
+    "description": "Professional kameralar va linzalar",
+    "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png",
+    "products": []
+  }
+]

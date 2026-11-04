@@ -342,8 +342,14 @@ function createModelHandler(modelName: string) {
             if (args?.take) list = list.slice(0, args.take)
             return list
          }
-         if (modelName === 'category') return categoriesData
-         if (modelName === 'brand') return brandsData
+         if (modelName === 'category') {
+            const { getAllCategories } = require('./products-store')
+            return getAllCategories()
+         }
+         if (modelName === 'brand') {
+            const { getAllBrands } = require('./products-store')
+            return getAllBrands()
+         }
          if (modelName === 'address') return addressesData
          if (modelName === 'order') return ordersData
          if (modelName === 'user') {
@@ -365,10 +371,14 @@ function createModelHandler(modelName: string) {
             return getAllBlogs()[0]
          }
          if (modelName === 'category') {
-            return categoriesData.find((c) => c.id === where.id) ?? categoriesData[0]
+            const { getAllCategories } = require('./products-store')
+            const list = getAllCategories()
+            return list.find((c: any) => c.id === where.id) ?? list[0]
          }
          if (modelName === 'brand') {
-            return brandsData.find((b) => b.id === where.id) ?? brandsData[0]
+            const { getAllBrands } = require('./products-store')
+            const list = getAllBrands()
+            return list.find((b: any) => b.id === where.id) ?? list[0]
          }
          if (modelName === 'banner') {
             return bannersData.find((b) => b.id === where.id) ?? bannersData[0]
@@ -422,6 +432,14 @@ function createModelHandler(modelName: string) {
             const { createProduct } = require('./products-store')
             return createProduct(data)
          }
+         if (modelName === 'category') {
+            const { createCategory } = require('./products-store')
+            return createCategory(data)
+         }
+         if (modelName === 'brand') {
+            const { createBrand } = require('./products-store')
+            return createBrand(data)
+         }
          if (modelName === 'blog') {
             const { createBlog } = require('./news-store')
             return createBlog(data)
@@ -435,6 +453,16 @@ function createModelHandler(modelName: string) {
          if (modelName === 'product') {
             const { updateProduct } = require('./products-store')
             if (where.id) return updateProduct(where.id, data)
+            return data
+         }
+         if (modelName === 'category') {
+            const { updateCategory } = require('./products-store')
+            if (where.id) return updateCategory(where.id, data)
+            return data
+         }
+         if (modelName === 'brand') {
+            const { updateBrand } = require('./products-store')
+            if (where.id) return updateBrand(where.id, data)
             return data
          }
          if (modelName === 'user') {
@@ -477,6 +505,16 @@ function createModelHandler(modelName: string) {
          if (modelName === 'product') {
             const { deleteProduct } = require('./products-store')
             if (args?.where?.id) deleteProduct(args.where.id)
+            return { id: args?.where?.id }
+         }
+         if (modelName === 'category') {
+            const { deleteCategory } = require('./products-store')
+            if (args?.where?.id) deleteCategory(args.where.id)
+            return { id: args?.where?.id }
+         }
+         if (modelName === 'brand') {
+            const { deleteBrand } = require('./products-store')
+            if (args?.where?.id) deleteBrand(args.where.id)
             return { id: args?.where?.id }
          }
          if (modelName === 'blog') {

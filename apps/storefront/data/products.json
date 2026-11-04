@@ -1,5 +1,86 @@
 [
   {
+    "id": "prod_1793791365191_1518",
+    "title": "Sony FX3 Full-Frame Cinema Camera",
+    "brandId": "brand_bkid",
+    "brand": {
+      "id": "brand_bkid",
+      "title": "BKID",
+      "description": "Design studio accessories",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_electronics",
+        "title": "Electronics",
+        "description": "Gadgets and electronic devices"
+      }
+    ],
+    "keywords": [
+      "sony fx3 full-frame cinema camera",
+      "bkid"
+    ],
+    "price": 149.99,
+    "discount": 0,
+    "deposit": 75,
+    "metadata": {
+      "deposit": 75
+    },
+    "stock": 1,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "4K 120p video suratga olish uchun kino kamera",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2026-11-04T11:22:45.191Z",
+    "updatedAt": "2026-11-04T11:22:45.191Z"
+  },
+  {
+    "id": "prod_1793791365190_yh0v",
+    "title": "Sony FX3 Full-Frame Cinema Camera",
+    "brandId": "brand_sony_alpha_ks5k",
+    "brand": {
+      "id": "brand_sony_alpha_ks5k",
+      "title": "Sony Alpha",
+      "description": "Professional kameralar va linzalar",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png",
+      "products": []
+    },
+    "categories": [
+      {
+        "id": "cat_foto_video_texnika_i0h6",
+        "title": "Foto & Video Texnika",
+        "description": "Kameralar va video uskunalar",
+        "createdAt": "2026-11-04T11:22:26.975Z",
+        "updatedAt": "2026-11-04T11:22:26.975Z"
+      }
+    ],
+    "keywords": [
+      "sony fx3 full-frame cinema camera",
+      "sony alpha"
+    ],
+    "price": 149.99,
+    "discount": 0,
+    "deposit": 75,
+    "metadata": {
+      "deposit": 75
+    },
+    "stock": 1,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "4K 120p video suratga olish uchun kino kamera",
+    "images": [
+      "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2026-11-04T11:22:45.190Z",
+    "updatedAt": "2026-11-04T11:22:45.190Z"
+  },
+  {
     "id": "prod_1",
     "title": "BKID Pipe",
     "brandId": "brand_bkid",
