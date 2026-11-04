@@ -29,6 +29,13 @@ import {
    PlusCircle,
    FileText,
    Image as ImageIcon,
+   Search,
+   Filter,
+   Sparkles,
+   DollarSign,
+   Layers,
+   Tag,
+   Box,
 } from 'lucide-react'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { toast } from 'react-hot-toast'
@@ -96,13 +103,41 @@ export default function AdminDashboardPage() {
       }
    }
 
-   const [activeTab, setActiveTab] = useState<'permissions' | 'overview' | 'rentals' | 'users' | 'news'>('permissions')
+   const [activeTab, setActiveTab] = useState<'products' | 'rentals' | 'permissions' | 'overview' | 'users' | 'news'>('products')
    const [adminEmails, setAdminEmails] = useState<string[]>([])
    const [newEmail, setNewEmail] = useState('')
    const [isLoadingEmails, setIsLoadingEmails] = useState(false)
    const [isAddingEmail, setIsAddingEmail] = useState(false)
    const [removingEmail, setRemovingEmail] = useState<string | null>(null)
    const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+   // Products state
+   const [productsList, setProductsList] = useState<any[]>([])
+   const [categoriesList, setCategoriesList] = useState<any[]>([])
+   const [brandsList, setBrandsList] = useState<any[]>([])
+   const [isLoadingProducts, setIsLoadingProducts] = useState(false)
+   const [isSubmittingProduct, setIsSubmittingProduct] = useState(false)
+   const [showAddProductForm, setShowAddProductForm] = useState(false)
+   const [productSearch, setProductSearch] = useState('')
+   const [productCategoryFilter, setProductCategoryFilter] = useState('all')
+   const [deletingProductId, setDeletingProductId] = useState<string | null>(null)
+
+   // Product form fields
+   const [prodTitle, setProdTitle] = useState('')
+   const [prodPrice, setProdPrice] = useState('')
+   const [prodDeposit, setProdDeposit] = useState('')
+   const [prodDiscount, setProdDiscount] = useState('0')
+   const [prodStock, setProdStock] = useState('1')
+   const [prodBrandId, setProdBrandId] = useState('brand_bkid')
+   const [prodCategoryId, setProdCategoryId] = useState('cat_electronics')
+   const [prodDescription, setProdDescription] = useState('')
+   const [prodImage, setProdImage] = useState('https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80')
+   const [prodIsFeatured, setProdIsFeatured] = useState(false)
+   const [prodIsAvailable, setProdIsAvailable] = useState(true)
+
+   // Rentals state
+   const [rentalsList, setRentalsList] = useState<any[]>([])
+   const [isLoadingRentals, setIsLoadingRentals] = useState(false)
 
    // Users list from backend
    const [usersList, setUsersList] = useState<any[]>([])
@@ -125,10 +160,145 @@ export default function AdminDashboardPage() {
 
    // Initial check and fetch
    useEffect(() => {
+      fetchProducts()
+      fetchRentals()
       fetchAdminEmails()
       fetchUsers()
       fetchNews()
    }, [])
+
+   async function fetchProducts() {
+      try {
+         setIsLoadingProducts(true)
+         const res = await fetch('/api/admin/products', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setProductsList(data.products || [])
+            setCategoriesList(data.categories || [])
+            setBrandsList(data.brands || [])
+            if (data.categories?.length && (!prodCategoryId || prodCategoryId === 'cat_electronics')) {
+               setProdCategoryId(data.categories[0].id)
+            }
+            if (data.brands?.length && (!prodBrandId || prodBrandId === 'brand_bkid')) {
+               setProdBrandId(data.brands[0].id)
+            }
+         }
+      } catch (err) {
+         console.error('Failed to load products:', err)
+      } finally {
+         setIsLoadingProducts(false)
+      }
+   }
+
+   async function fetchRentals() {
+      try {
+         setIsLoadingRentals(true)
+         const res = await fetch('/api/rentals', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setRentalsList(Array.isArray(data) ? data : [])
+         }
+      } catch (err) {
+         console.error('Failed to load rentals:', err)
+      } finally {
+         setIsLoadingRentals(false)
+      }
+   }
+
+   async function handleCreateProduct(e: React.FormEvent) {
+      e.preventDefault()
+      if (!prodTitle.trim()) {
+         toast.error('Mahsulot nomini kiriting')
+         return
+      }
+      if (!prodPrice || isNaN(Number(prodPrice)) || Number(prodPrice) <= 0) {
+         toast.error('Haqiqiy kunlik ijara narxini kiriting')
+         return
+      }
+
+      try {
+         setIsSubmittingProduct(true)
+         const res = await fetch('/api/admin/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               title: prodTitle.trim(),
+               price: Number(prodPrice),
+               deposit: prodDeposit ? Number(prodDeposit) : Math.max(20, Math.round(Number(prodPrice) * 0.5)),
+               discount: Number(prodDiscount) || 0,
+               stock: Number(prodStock) || 1,
+               brandId: prodBrandId,
+               categoryIds: [prodCategoryId],
+               description: prodDescription.trim(),
+               images: prodImage.trim() ? [prodImage.trim()] : undefined,
+               isFeatured: prodIsFeatured,
+               isAvailable: prodIsAvailable,
+            }),
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'Mahsulot kiritishda xatolik')
+         }
+
+         toast.success(data.message || 'Mahsulot muvaffaqiyatli saqlandi!')
+         setProdTitle('')
+         setProdPrice('')
+         setProdDeposit('')
+         setProdDiscount('0')
+         setProdDescription('')
+         setProdImage('https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80')
+         setProdIsFeatured(false)
+         setShowAddProductForm(false)
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setIsSubmittingProduct(false)
+      }
+   }
+
+   async function handleDeleteProduct(id: string, title: string) {
+      if (!confirm(`"${title}" mahsulotini o‘chirib tashlamoqchimisiz?`)) return
+
+      try {
+         setDeletingProductId(id)
+         const res = await fetch(`/api/admin/products?id=${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+         })
+
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'O‘chirishda xatolik')
+         }
+
+         toast.success('Mahsulot muvaffaqiyatli o‘chirildi')
+         fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setDeletingProductId(null)
+      }
+   }
+
+   async function handleToggleProductAvailability(prod: any) {
+      try {
+         const res = await fetch('/api/admin/products', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               id: prod.id,
+               isAvailable: !prod.isAvailable,
+            }),
+         })
+         if (res.ok) {
+            toast.success(prod.isAvailable ? 'Mahsulot "Band" holatiga o‘tkazildi' : 'Mahsulot "Mavjud" holatiga o‘tkazildi')
+            fetchProducts()
+         }
+      } catch (err) {
+         toast.error('Holatni o‘zgartirib bo‘lmadi')
+      }
+   }
 
    async function fetchAdminEmails() {
       try {
@@ -495,6 +665,44 @@ export default function AdminDashboardPage() {
             <div className="max-w-7xl mx-auto px-3 sm:px-6 flex gap-1.5 sm:gap-3 overflow-x-auto py-2 no-scrollbar scrollbar-none flex-nowrap scroll-smooth touch-pan-x">
                <button
                   type="button"
+                  onClick={() => setActiveTab('products')}
+                  className={cn(
+                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
+                     activeTab === 'products'
+                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  )}
+               >
+                  <Box className="h-4 w-4" />
+                  <span>Mahsulotlar boshqaruvi</span>
+                  {productsList.length > 0 && (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20">
+                        {productsList.length}
+                     </span>
+                  )}
+               </button>
+
+               <button
+                  type="button"
+                  onClick={() => setActiveTab('rentals')}
+                  className={cn(
+                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
+                     activeTab === 'rentals'
+                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  )}
+               >
+                  <Layers className="h-4 w-4" />
+                  <span>Ijaralar & Buyurtmalar</span>
+                  {rentalsList.length > 0 && (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20">
+                        {rentalsList.length}
+                     </span>
+                  )}
+               </button>
+
+               <button
+                  type="button"
                   onClick={() => setActiveTab('permissions')}
                   className={cn(
                      'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
@@ -524,20 +732,6 @@ export default function AdminDashboardPage() {
                >
                   <TrendingUp className="h-4 w-4" />
                   <span>Ko‘rsatkichlar & Statistika</span>
-               </button>
-
-               <button
-                  type="button"
-                  onClick={() => setActiveTab('rentals')}
-                  className={cn(
-                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
-                     activeTab === 'rentals'
-                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                  )}
-               >
-                  <Package className="h-4 w-4" />
-                  <span>Ijaralar & Mahsulotlar</span>
                </button>
 
                <button
@@ -882,7 +1076,519 @@ export default function AdminDashboardPage() {
             )}
 
             {/* ============================================================ */}
-            {/* TAB 3: RENTALS & PRODUCTS */}
+            {/* TAB: PRODUCTS MANAGEMENT (MAHSULOTLARNI KIRITISH VA BOSHQARISH) */}
+            {/* ============================================================ */}
+            {activeTab === 'products' && (
+               <div className="space-y-6 animate-in fade-in">
+                  {/* Top Header Card */}
+                  <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#E3B04B]/10 to-transparent border border-[#E3B04B]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                     <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                           <Box className="h-5 w-5 text-[#E3B04B]" />
+                           <h2 className="font-['Space_Grotesk',sans-serif] font-bold text-base sm:text-lg text-foreground">
+                              Ijara Mahsulotlarini Kiritish va Boshqarish
+                           </h2>
+                        </div>
+                        <p className="text-xs text-muted-foreground max-w-2xl leading-relaxed">
+                           Ushbu bo‘limda yangi arenda mahsulotlarini kiritishingiz, narx va zaloglarini belgilashingiz hamda mavjudligini boshqarishingiz mumkin. Kiritilgan mahsulotlar <b>bosh sahifada</b> va <b>katalogda</b> darhol ko‘rinadi hamda diskda doimiy saqlanadi.
+                        </p>
+                     </div>
+                     <button
+                        type="button"
+                        onClick={() => setShowAddProductForm(!showAddProductForm)}
+                        className="py-2.5 px-4 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-95 shrink-0"
+                     >
+                        <PlusCircle className="h-4 w-4" />
+                        <span>{showAddProductForm ? 'Formani yopish' : '+ Yangi mahsulot kiritish'}</span>
+                     </button>
+                  </div>
+
+                  {/* Add Product Form (Collapsible) */}
+                  {showAddProductForm && (
+                     <div className="bg-white dark:bg-neutral-900 border border-[#E3B04B]/40 rounded-2xl p-5 sm:p-6 shadow-md space-y-5 animate-in slide-in-from-top-4 duration-200">
+                        <div className="flex items-center justify-between pb-3 border-b border-neutral-100 dark:border-neutral-800">
+                           <div className="flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 text-[#E3B04B]" />
+                              <h3 className="font-bold text-sm text-foreground">
+                                 Yangi Ijara Mahsulotini Qo‘shish
+                              </h3>
+                           </div>
+                           <span className="text-[11px] text-muted-foreground font-mono">
+                              * Ma'lumotlar bazada doimiy saqlanadi
+                           </span>
+                        </div>
+
+                        <form onSubmit={handleCreateProduct} className="space-y-4">
+                           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                              {/* Title */}
+                              <div className="sm:col-span-2 space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Mahsulot nomi *
+                                 </label>
+                                 <input
+                                    type="text"
+                                    required
+                                    value={prodTitle}
+                                    onChange={(e) => setProdTitle(e.target.value)}
+                                    placeholder="Masalan: Sony FX3 Cinema Camera 4K"
+                                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 />
+                              </div>
+
+                              {/* Brand */}
+                              <div className="space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Brend / Ishlab chiqaruvchi
+                                 </label>
+                                 <select
+                                    value={prodBrandId}
+                                    onChange={(e) => setProdBrandId(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 >
+                                    {brandsList.map((b) => (
+                                       <option key={b.id} value={b.id}>{b.title}</option>
+                                    ))}
+                                 </select>
+                              </div>
+
+                              {/* Price */}
+                              <div className="space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Kunlik narx ($ / kun) *
+                                 </label>
+                                 <div className="relative">
+                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-xs">$</span>
+                                    <input
+                                       type="number"
+                                       required
+                                       step="0.01"
+                                       min="1"
+                                       value={prodPrice}
+                                       onChange={(e) => {
+                                          setProdPrice(e.target.value)
+                                          if (!prodDeposit && e.target.value) {
+                                             setProdDeposit(String(Math.round(Number(e.target.value) * 0.5)))
+                                          }
+                                       }}
+                                       placeholder="69.99"
+                                       className="w-full pl-7 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                    />
+                                 </div>
+                              </div>
+
+                              {/* Deposit */}
+                              <div className="space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Garov (Zalog) summasi ($)
+                                 </label>
+                                 <div className="relative">
+                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-xs">$</span>
+                                    <input
+                                       type="number"
+                                       step="0.01"
+                                       value={prodDeposit}
+                                       onChange={(e) => setProdDeposit(e.target.value)}
+                                       placeholder="35.00"
+                                       className="w-full pl-7 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                    />
+                                 </div>
+                              </div>
+
+                              {/* Stock */}
+                              <div className="space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Zaxira soni (Mavjud dona)
+                                 </label>
+                                 <input
+                                    type="number"
+                                    min="1"
+                                    value={prodStock}
+                                    onChange={(e) => setProdStock(e.target.value)}
+                                    placeholder="5"
+                                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 />
+                              </div>
+
+                              {/* Category */}
+                              <div className="sm:col-span-2 space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Kategoriya
+                                 </label>
+                                 <select
+                                    value={prodCategoryId}
+                                    onChange={(e) => setProdCategoryId(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 >
+                                    {categoriesList.map((c) => (
+                                       <option key={c.id} value={c.id}>{c.title} — {c.description || ''}</option>
+                                    ))}
+                                 </select>
+                              </div>
+
+                              {/* Discount */}
+                              <div className="space-y-1.5">
+                                 <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                    Chegirma ($ / kun)
+                                 </label>
+                                 <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={prodDiscount}
+                                    onChange={(e) => setProdDiscount(e.target.value)}
+                                    placeholder="0"
+                                    className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 />
+                              </div>
+                           </div>
+
+                           {/* Image URL & Quick presets */}
+                           <div className="space-y-2">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Mahsulot rasmi URL manzili
+                              </label>
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                 <input
+                                    type="url"
+                                    value={prodImage}
+                                    onChange={(e) => setProdImage(e.target.value)}
+                                    placeholder="https://images.unsplash.com/photo-..."
+                                    className="flex-1 px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                 />
+                                 {prodImage && (
+                                    <div className="h-10 w-10 rounded-lg overflow-hidden border shrink-0">
+                                       <img src={prodImage} alt="Preview" className="h-full w-full object-cover" />
+                                    </div>
+                                 )}
+                              </div>
+
+                              {/* Quick template buttons */}
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground pt-1">
+                                 <span>Tezkor shablon rasmlar:</span>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    📸 Kamera
+                                 </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    💻 MacBook
+                                 </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    🔊 Akustika
+                                 </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1508614589041-895b88991e3e?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    🛸 Dron
+                                 </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    ⌚ Soat
+                                 </button>
+                                 <button
+                                    type="button"
+                                    onClick={() => setProdImage('https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80')}
+                                    className="px-2 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 hover:bg-[#E3B04B]/20 text-foreground"
+                                 >
+                                    🎙️ Texnika
+                                 </button>
+                              </div>
+                           </div>
+
+                           {/* Description */}
+                           <div className="space-y-1.5">
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
+                                 Batafsil tavsif va arenda shartlari
+                              </label>
+                              <textarea
+                                 rows={3}
+                                 value={prodDescription}
+                                 onChange={(e) => setProdDescription(e.target.value)}
+                                 placeholder="Ushbu mahsulotning texnik xususiyatlari, to‘plami va ijaraga berish talablari..."
+                                 className="w-full px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B] resize-none"
+                              />
+                           </div>
+
+                           {/* Toggles */}
+                           <div className="flex flex-wrap items-center gap-6 pt-1">
+                              <label className="flex items-center gap-2 cursor-pointer text-xs font-medium">
+                                 <input
+                                    type="checkbox"
+                                    checked={prodIsFeatured}
+                                    onChange={(e) => setProdIsFeatured(e.target.checked)}
+                                    className="h-4 w-4 rounded border-neutral-300 text-[#E3B04B] focus:ring-[#E3B04B]"
+                                 />
+                                 <span>Bosh sahifada ko‘rsatilsin (Featured)</span>
+                              </label>
+
+                              <label className="flex items-center gap-2 cursor-pointer text-xs font-medium">
+                                 <input
+                                    type="checkbox"
+                                    checked={prodIsAvailable}
+                                    onChange={(e) => setProdIsAvailable(e.target.checked)}
+                                    className="h-4 w-4 rounded border-neutral-300 text-[#E3B04B] focus:ring-[#E3B04B]"
+                                 />
+                                 <span>Hozir ijaraga tayyor / mavjud</span>
+                              </label>
+                           </div>
+
+                           {/* Submit buttons */}
+                           <div className="flex items-center gap-3 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+                              <button
+                                 type="submit"
+                                 disabled={isSubmittingProduct}
+                                 className="py-2.5 px-6 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs sm:text-sm transition-all duration-150 flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 disabled:opacity-50"
+                              >
+                                 {isSubmittingProduct ? (
+                                    <>
+                                       <Loader2 className="h-4 w-4 animate-spin" />
+                                       <span>Bazaga saqlanmoqda...</span>
+                                    </>
+                                 ) : (
+                                    <>
+                                       <Check className="h-4 w-4" />
+                                       <span>Mahsulotni bazaga saqlash</span>
+                                    </>
+                                 )}
+                              </button>
+                              <button
+                                 type="button"
+                                 onClick={() => setShowAddProductForm(false)}
+                                 className="py-2.5 px-4 rounded-xl border border-neutral-200 dark:border-neutral-800 text-xs font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                              >
+                                 Bekor qilish
+                              </button>
+                           </div>
+                        </form>
+                     </div>
+                  )}
+
+                  {/* Stats Overview */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+                     <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xs">
+                        <span className="text-[11px] font-semibold text-muted-foreground block">Jami mahsulotlar</span>
+                        <span className="text-xl sm:text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
+                           {productsList.length} ta
+                        </span>
+                     </div>
+                     <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xs">
+                        <span className="text-[11px] font-semibold text-muted-foreground block">Ijaraga tayyor</span>
+                        <span className="text-xl sm:text-2xl font-bold font-['Space_Grotesk',sans-serif] text-emerald-600 dark:text-emerald-400">
+                           {productsList.filter((p) => p.isAvailable).length} ta
+                        </span>
+                     </div>
+                     <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xs">
+                        <span className="text-[11px] font-semibold text-muted-foreground block">Bosh sahifada</span>
+                        <span className="text-xl sm:text-2xl font-bold font-['Space_Grotesk',sans-serif] text-[#E3B04B]">
+                           {productsList.filter((p) => p.isFeatured).length} ta
+                        </span>
+                     </div>
+                     <div className="p-4 rounded-2xl bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 shadow-xs">
+                        <span className="text-[11px] font-semibold text-muted-foreground block">Kategoriyalar</span>
+                        <span className="text-xl sm:text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
+                           {categoriesList.length} ta
+                        </span>
+                     </div>
+                  </div>
+
+                  {/* Search and Filters */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                     <div className="relative flex-1">
+                        <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+                        <input
+                           type="text"
+                           value={productSearch}
+                           onChange={(e) => setProductSearch(e.target.value)}
+                           placeholder="Mahsulot nomi yoki brend bo‘yicha qidirish..."
+                           className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                        />
+                     </div>
+
+                     <div className="flex items-center gap-2">
+                        <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                        <select
+                           value={productCategoryFilter}
+                           onChange={(e) => setProductCategoryFilter(e.target.value)}
+                           className="px-3 py-2 text-xs rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-foreground focus:outline-hidden"
+                        >
+                           <option value="all">Barcha kategoriyalar</option>
+                           {categoriesList.map((c) => (
+                              <option key={c.id} value={c.id}>{c.title}</option>
+                           ))}
+                        </select>
+
+                        <button
+                           type="button"
+                           onClick={fetchProducts}
+                           className="p-2 rounded-xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                           title="Yangilash"
+                        >
+                           <RefreshCw className={cn('h-4 w-4', isLoadingProducts && 'animate-spin text-[#E3B04B]')} />
+                        </button>
+                     </div>
+                  </div>
+
+                  {/* Products Table */}
+                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl shadow-xs overflow-hidden">
+                     <div className="overflow-x-auto">
+                        <table className="w-full text-xs text-left min-w-[700px]">
+                           <thead>
+                              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 text-muted-foreground uppercase text-[10px] tracking-wider">
+                                 <th className="py-3 px-4">Rasm & Nomi</th>
+                                 <th className="py-3 px-4">Kategoriya</th>
+                                 <th className="py-3 px-4">Kunlik narx</th>
+                                 <th className="py-3 px-4">Garov (Zalog)</th>
+                                 <th className="py-3 px-4">Zaxira</th>
+                                 <th className="py-3 px-4">Holat</th>
+                                 <th className="py-3 px-4 text-right">Amallar</th>
+                              </tr>
+                           </thead>
+                           <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                              {productsList
+                                 .filter((p) => {
+                                    if (productSearch) {
+                                       const q = productSearch.toLowerCase()
+                                       const matchesTitle = p.title?.toLowerCase().includes(q)
+                                       const matchesBrand = p.brand?.title?.toLowerCase().includes(q)
+                                       if (!matchesTitle && !matchesBrand) return false
+                                    }
+                                    if (productCategoryFilter !== 'all') {
+                                       const matchesCat = p.categories?.some((c: any) => c.id === productCategoryFilter)
+                                       if (!matchesCat) return false
+                                    }
+                                    return true
+                                 })
+                                 .map((p) => {
+                                    const imgUrl = Array.isArray(p.images) && p.images[0]
+                                       ? p.images[0]
+                                       : 'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop&q=80'
+                                    const isDeleting = deletingProductId === p.id
+
+                                    return (
+                                       <tr key={p.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors">
+                                          {/* Image & Title */}
+                                          <td className="py-3 px-4">
+                                             <div className="flex items-center gap-3">
+                                                <div className="h-11 w-11 rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-800 shrink-0 border border-neutral-200 dark:border-neutral-700">
+                                                   <img src={imgUrl} alt={p.title} className="h-full w-full object-cover" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                   <p className="font-bold text-foreground text-xs sm:text-sm line-clamp-1">{p.title}</p>
+                                                   <div className="flex items-center gap-2 mt-0.5">
+                                                      <span className="text-[10px] text-muted-foreground font-mono">{p.brand?.title || 'Brendsiz'}</span>
+                                                      {p.isFeatured && (
+                                                         <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                                            ★ Featured
+                                                         </span>
+                                                      )}
+                                                   </div>
+                                                </div>
+                                             </div>
+                                          </td>
+
+                                          {/* Category */}
+                                          <td className="py-3 px-4">
+                                             <span className="px-2 py-1 rounded-md text-[10px] font-medium bg-neutral-100 dark:bg-neutral-800 text-foreground">
+                                                {p.categories?.[0]?.title || 'Umumiy'}
+                                             </span>
+                                          </td>
+
+                                          {/* Price */}
+                                          <td className="py-3 px-4 font-mono font-bold text-foreground">
+                                             ${p.price} <span className="text-[10px] font-normal text-muted-foreground">/ kun</span>
+                                          </td>
+
+                                          {/* Deposit */}
+                                          <td className="py-3 px-4 font-mono text-muted-foreground">
+                                             ${p.deposit || Math.round(p.price * 0.5)}
+                                          </td>
+
+                                          {/* Stock */}
+                                          <td className="py-3 px-4 font-mono text-foreground">
+                                             {p.stock ?? 1} ta
+                                          </td>
+
+                                          {/* Status */}
+                                          <td className="py-3 px-4">
+                                             <button
+                                                type="button"
+                                                onClick={() => handleToggleProductAvailability(p)}
+                                                className={cn(
+                                                   'px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer inline-flex items-center gap-1',
+                                                   p.isAvailable
+                                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 hover:opacity-80'
+                                                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 hover:opacity-80'
+                                                )}
+                                                title="Holatni o‘zgartirish uchun bosing"
+                                             >
+                                                <span className={cn('h-1.5 w-1.5 rounded-full', p.isAvailable ? 'bg-emerald-500' : 'bg-amber-500')} />
+                                                <span>{p.isAvailable ? 'Mavjud' : 'Band / Ijarada'}</span>
+                                             </button>
+                                          </td>
+
+                                          {/* Actions */}
+                                          <td className="py-3 px-4 text-right">
+                                             <div className="flex items-center justify-end gap-1.5">
+                                                <Link
+                                                   href={`/products/${p.id}`}
+                                                   target="_blank"
+                                                   className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-muted-foreground hover:text-foreground transition-colors"
+                                                   title="Saytda ko‘rish"
+                                                >
+                                                   <ExternalLink className="h-3.5 w-3.5" />
+                                                </Link>
+                                                <button
+                                                   type="button"
+                                                   disabled={isDeleting}
+                                                   onClick={() => handleDeleteProduct(p.id, p.title)}
+                                                   className="p-1.5 rounded-lg border border-red-200 dark:border-red-900/40 hover:bg-red-50 dark:hover:bg-red-950/30 text-red-600 dark:text-red-400 transition-colors cursor-pointer disabled:opacity-50"
+                                                   title="Mahsulotni o‘chirish"
+                                                >
+                                                   {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                                                </button>
+                                             </div>
+                                          </td>
+                                       </tr>
+                                    )
+                                 })}
+                           </tbody>
+                        </table>
+                     </div>
+
+                     {productsList.length === 0 && !isLoadingProducts && (
+                        <div className="text-center py-12 text-xs text-muted-foreground space-y-2">
+                           <Box className="h-8 w-8 mx-auto text-muted-foreground/50" />
+                           <p>Hozircha hech qanday mahsulot mavjud emas.</p>
+                           <button
+                              type="button"
+                              onClick={() => setShowAddProductForm(true)}
+                              className="text-[#E3B04B] font-bold hover:underline"
+                           >
+                              + Yangi mahsulot qo‘shish
+                           </button>
+                        </div>
+                     )}
+                  </div>
+               </div>
+            )}
+
+            {/* ============================================================ */}
+            {/* TAB: RENTALS HISTORY & ORDERS (HAQIQIY IJARALAR BUYURTMALARI) */}
             {/* ============================================================ */}
             {activeTab === 'rentals' && (
                <div className="space-y-6 animate-in fade-in">
@@ -890,69 +1596,90 @@ export default function AdminDashboardPage() {
                      <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                         <div>
                            <h3 className="font-bold text-sm text-foreground">
-                              Faol Ijaralar va Buyurtmalar
+                              Faol Ijaralar va Buyurtmalar Tarixi
                            </h3>
                            <p className="text-xs text-muted-foreground">
-                              Platformadagi barcha joriy arenda jarayonlari.
+                              Platformadagi barcha rasmiylashtirilgan arenda buyurtmalari (diskda doimiy saqlanadi).
                            </p>
                         </div>
                         <Link
                            href="/rentals"
                            className="text-xs text-[#E3B04B] font-semibold hover:underline flex items-center gap-1"
                         >
-                           <span>To‘liq katalog</span>
+                           <span>Katalogda ko‘rish</span>
                            <ExternalLink className="h-3 w-3" />
                         </Link>
                      </div>
 
                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left min-w-[540px]">
+                        <table className="w-full text-xs text-left min-w-[650px]">
                            <thead>
-                              <tr className="border-b border-neutral-200 dark:border-neutral-800 text-muted-foreground uppercase text-[10px] tracking-wider">
+                              <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 text-muted-foreground uppercase text-[10px] tracking-wider">
                                  <th className="py-2.5 px-3">Mahsulot</th>
                                  <th className="py-2.5 px-3">Mijoz</th>
-                                 <th className="py-2.5 px-3">Ijara muddati</th>
-                                 <th className="py-2.5 px-3">Summa</th>
+                                 <th className="py-2.5 px-3">Muddat</th>
+                                 <th className="py-2.5 px-3">Kunlik / Zalog</th>
+                                 <th className="py-2.5 px-3">Jami to‘lov</th>
                                  <th className="py-2.5 px-3">Holat</th>
                               </tr>
                            </thead>
                            <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                              <tr>
-                                 <td className="py-3 px-3 font-semibold text-foreground">Sony FX3 Cinema Camera</td>
-                                 <td className="py-3 px-3">Fayozbek Yusubjonov</td>
-                                 <td className="py-3 px-3 font-mono">3 kun</td>
-                                 <td className="py-3 px-3 font-mono font-bold text-foreground">1 350 000 so‘m</td>
-                                 <td className="py-3 px-3">
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                                       Faol ijara
-                                    </span>
-                                 </td>
-                              </tr>
-                              <tr>
-                                 <td className="py-3 px-3 font-semibold text-foreground">DJI Ronin RS3 Pro Gimbal</td>
-                                 <td className="py-3 px-3">Jasur Aliyev</td>
-                                 <td className="py-3 px-3 font-mono">2 kun</td>
-                                 <td className="py-3 px-3 font-mono font-bold text-foreground">500 000 so‘m</td>
-                                 <td className="py-3 px-3">
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                                       Kutilmoqda
-                                    </span>
-                                 </td>
-                              </tr>
-                              <tr>
-                                 <td className="py-3 px-3 font-semibold text-foreground">Aputure 300d II Yorug‘lik to‘plami</td>
-                                 <td className="py-3 px-3">Sardor Rahim</td>
-                                 <td className="py-3 px-3 font-mono">1 kun</td>
-                                 <td className="py-3 px-3 font-mono font-bold text-foreground">300 000 so‘m</td>
-                                 <td className="py-3 px-3">
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-300">
-                                       Yakunlangan
-                                    </span>
-                                 </td>
-                              </tr>
+                              {rentalsList.map((rent) => (
+                                 <tr key={rent.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors">
+                                    <td className="py-3 px-3">
+                                       <div className="flex items-center gap-2.5">
+                                          {rent.productImage && (
+                                             <img src={rent.productImage} alt={rent.productTitle} className="h-8 w-8 rounded-md object-cover border" />
+                                          )}
+                                          <div>
+                                             <p className="font-semibold text-foreground">{rent.productTitle}</p>
+                                             <p className="text-[10px] font-mono text-muted-foreground">ID: {rent.id}</p>
+                                          </div>
+                                       </div>
+                                    </td>
+                                    <td className="py-3 px-3">
+                                       <p className="font-medium text-foreground">{rent.customerName}</p>
+                                       <p className="text-[10px] text-muted-foreground">{rent.customerPhone || rent.customerEmail}</p>
+                                    </td>
+                                    <td className="py-3 px-3 font-mono">
+                                       <span>{rent.startDate} → {rent.endDate}</span>
+                                       <span className="block text-[10px] text-muted-foreground">({rent.days} kun)</span>
+                                    </td>
+                                    <td className="py-3 px-3 font-mono">
+                                       <span>${rent.dailyPrice}/kun</span>
+                                       <span className="block text-[10px] text-muted-foreground">Zalog: ${rent.deposit}</span>
+                                    </td>
+                                    <td className="py-3 px-3 font-mono font-bold text-foreground">
+                                       <span>${rent.totalAmount}</span>
+                                       {rent.paidAmountUzs && (
+                                          <span className="block text-[10px] text-emerald-600 font-normal">
+                                             {rent.paidAmountUzs.toLocaleString()} so‘m
+                                          </span>
+                                       )}
+                                    </td>
+                                    <td className="py-3 px-3">
+                                       <span className={cn(
+                                          'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                          rent.status === 'ACTIVE'
+                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                             : rent.status === 'RETURNED'
+                                             ? 'bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-300'
+                                             : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                       )}>
+                                          {rent.status === 'ACTIVE' ? 'Faol ijara' : rent.status === 'RETURNED' ? 'Qaytarilgan' : rent.status}
+                                       </span>
+                                    </td>
+                                 </tr>
+                              ))}
                            </tbody>
                         </table>
                      </div>
+
+                     {rentalsList.length === 0 && !isLoadingRentals && (
+                        <div className="text-center py-8 text-xs text-muted-foreground">
+                           Hozircha hech qanday arenda buyurtmasi yo‘q.
+                        </div>
+                     )}
                   </div>
                </div>
             )}

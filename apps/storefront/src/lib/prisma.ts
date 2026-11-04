@@ -318,17 +318,15 @@ function createModelHandler(modelName: string) {
    return {
       findMany: async (args?: any) => {
          if (modelName === 'product') {
-            if (!(global as any).__storefrontProducts) {
-               ;(global as any).__storefrontProducts = [...productsData]
-            }
-            let list = [...(global as any).__storefrontProducts]
+            const { getAllProducts } = require('./products-store')
+            let list = [...getAllProducts()]
             if (args?.where?.brand?.title?.contains) {
                const val = String(args.where.brand.title.contains).toLowerCase()
-               list = list.filter((p) => p.brand.title.toLowerCase().includes(val))
+               list = list.filter((p) => p.brand?.title?.toLowerCase().includes(val))
             }
             if (args?.where?.categories?.some?.title?.contains) {
                const val = String(args.where.categories.some.title.contains).toLowerCase()
-               list = list.filter((p) => p.categories.some((c) => c.title.toLowerCase().includes(val)))
+               list = list.filter((p) => p.categories?.some((c: any) => c.title?.toLowerCase().includes(val)))
             }
             if (args?.where?.isAvailable !== undefined) {
                list = list.filter((p) => p.isAvailable === args.where.isAvailable)
@@ -358,13 +356,8 @@ function createModelHandler(modelName: string) {
       findUnique: async (args?: any) => {
          const where = args?.where ?? {}
          if (modelName === 'product') {
-            if (!(global as any).__storefrontProducts) {
-               ;(global as any).__storefrontProducts = [...productsData]
-            }
-            return (
-               (global as any).__storefrontProducts.find((p: any) => p.id === where.id) ??
-               (global as any).__storefrontProducts[0]
-            )
+            const { getProductById, getAllProducts } = require('./products-store')
+            return getProductById(where.id) ?? getAllProducts()[0]
          }
          if (modelName === 'blog') {
             const { getBlogBySlug, getAllBlogs } = require('./news-store')
@@ -426,37 +419,8 @@ function createModelHandler(modelName: string) {
             })
          }
          if (modelName === 'product') {
-            if (!(global as any).__storefrontProducts) {
-               ;(global as any).__storefrontProducts = [...productsData]
-            }
-            const newProd = {
-               id: data.id || `prod_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-               title: data.title || 'Yangi arenda mahsuloti',
-               brandId: data.brandId || brandsData[0].id,
-               brand: brandsData.find((b) => b.id === data.brandId) || brandsData[0],
-               categories: [categoriesData[0]],
-               keywords: data.keywords || ['arenda', 'texnika'],
-               price: Number(data.price) || 50,
-               discount: Number(data.discount) || 0,
-               deposit: Number(data.deposit) || Number(data.metadata?.deposit) || Math.max(30, Math.round((Number(data.price) || 50) * 0.5)),
-               metadata: data.metadata || { deposit: Number(data.deposit) || 25 },
-               stock: Number(data.stock) || 1,
-               isPhysical: true,
-               isAvailable: true,
-               isFeatured: Boolean(data.isFeatured),
-               description: data.description || '',
-               images:
-                  Array.isArray(data.images) && data.images.length > 0
-                     ? data.images
-                     : [
-                          'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop&q=80',
-                       ],
-               orders: [],
-               createdAt: new Date(),
-               updatedAt: new Date(),
-            }
-            ;(global as any).__storefrontProducts.unshift(newProd)
-            return newProd
+            const { createProduct } = require('./products-store')
+            return createProduct(data)
          }
          if (modelName === 'blog') {
             const { createBlog } = require('./news-store')
@@ -468,6 +432,11 @@ function createModelHandler(modelName: string) {
       update: async (args?: any) => {
          const where = args?.where ?? {}
          const data = args?.data ?? {}
+         if (modelName === 'product') {
+            const { updateProduct } = require('./products-store')
+            if (where.id) return updateProduct(where.id, data)
+            return data
+         }
          if (modelName === 'user') {
             const { updateUser, findUserByEmail, findUserByPhone } = require('./users-store')
             let u = null
@@ -505,6 +474,11 @@ function createModelHandler(modelName: string) {
          return { ...args?.update, ...args?.create }
       },
       delete: async (args?: any) => {
+         if (modelName === 'product') {
+            const { deleteProduct } = require('./products-store')
+            if (args?.where?.id) deleteProduct(args.where.id)
+            return { id: args?.where?.id }
+         }
          if (modelName === 'blog') {
             const { deleteBlog } = require('./news-store')
             if (args?.where?.slug) deleteBlog(args.where.slug)

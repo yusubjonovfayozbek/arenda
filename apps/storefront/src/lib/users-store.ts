@@ -103,6 +103,48 @@ const initialUsers: UserRecord[] = [
    },
 ]
 
+function getUsersDataPath(): string {
+   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'users.json')
+   const candidate2 = path.join(process.cwd(), 'data', 'users.json')
+   try {
+      if (fs.existsSync(path.dirname(candidate1))) return candidate1
+      if (!fs.existsSync(path.dirname(candidate2))) {
+         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
+      }
+      return candidate2
+   } catch {
+      return candidate2
+   }
+}
+
+function loadUsersFromDisk(): UserRecord[] | null {
+   try {
+      const p = getUsersDataPath()
+      if (fs.existsSync(p)) {
+         const raw = fs.readFileSync(p, 'utf8')
+         const parsed = JSON.parse(raw)
+         if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed
+         }
+      }
+   } catch (err) {
+      console.warn('[UsersStore] Failed to load users from disk:', err)
+   }
+   return null
+}
+
+export function saveUsersToDisk(): void {
+   try {
+      const p = getUsersDataPath()
+      if (!fs.existsSync(path.dirname(p))) {
+         fs.mkdirSync(path.dirname(p), { recursive: true })
+      }
+      fs.writeFileSync(p, JSON.stringify(global.__storefrontUsers || [], null, 2), 'utf8')
+   } catch (err) {
+      console.warn('[UsersStore] Failed to save users to disk:', err)
+   }
+}
+
 // Global declarations for Next.js hot reload state
 declare global {
    // eslint-disable-next-line no-var
@@ -112,7 +154,8 @@ declare global {
 }
 
 if (!global.__storefrontUsers) {
-   global.__storefrontUsers = initialUsers
+   const diskUsers = loadUsersFromDisk()
+   global.__storefrontUsers = diskUsers && diskUsers.length > 0 ? diskUsers : initialUsers
 } else {
    const adminIdx = global.__storefrontUsers.findIndex(
       (u) => u.login === 'admin' || u.role === 'SUPER_ADMIN' || u.email === 'admin@arenda.uz'
@@ -260,6 +303,7 @@ export function registerUser(params: {
       existing.isEmailVerified = normEmail ? true : existing.isEmailVerified
       existing.isPhoneVerified = normPhone ? true : existing.isPhoneVerified
       existing.updatedAt = new Date().toISOString()
+      saveUsersToDisk()
       return existing
    }
 
@@ -278,6 +322,7 @@ export function registerUser(params: {
    }
 
    global.__storefrontUsers = [newUser, ...(global.__storefrontUsers || [])]
+   saveUsersToDisk()
    return newUser
 }
 
@@ -292,6 +337,7 @@ export function updateUser(id: string, updates: Partial<UserRecord>): UserRecord
       updatedAt: new Date().toISOString(),
    }
    users[idx] = updated
+   saveUsersToDisk()
    return updated
 }
 

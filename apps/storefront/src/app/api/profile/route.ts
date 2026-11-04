@@ -1,5 +1,6 @@
 import { verifyJWT } from '@/lib/jwt'
 import prisma from '@/lib/prisma'
+import { findUserById } from '@/lib/users-store'
 import { NextRequest, NextResponse } from 'next/server'
 
 // In-memory persistent profile state across sessions
@@ -37,7 +38,6 @@ export async function GET(req: NextRequest) {
       const userId = await getUserIdFromRequest(req)
 
       if (userId) {
-         const { findUserById } = require('@/lib/users-store')
          const storeUser = findUserById(userId)
          if (storeUser) {
             return NextResponse.json({

@@ -5,6 +5,8 @@ import {
    findUserByLogin,
    verifyPassword,
    normalizeEmail,
+   isUserAdmin,
+   isUserSuperAdmin,
 } from '@/lib/users-store'
 
 export async function POST(req: NextRequest) {
@@ -45,7 +47,6 @@ export async function POST(req: NextRequest) {
          { exp: `${expiryMinutes}m` }
       )
 
-      const { isUserAdmin, isUserSuperAdmin } = require('@/lib/users-store')
       const isAdmin = isUserAdmin(user)
       const isSuper = isUserSuperAdmin(user)
 

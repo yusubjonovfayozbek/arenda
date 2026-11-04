@@ -158,6 +158,51 @@ const globalRentals: RentalRecord[] = [
    },
 ]
 
+import fs from 'fs'
+import path from 'path'
+
+function getRentalsDataPath(): string {
+   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'rentals.json')
+   const candidate2 = path.join(process.cwd(), 'data', 'rentals.json')
+   try {
+      if (fs.existsSync(path.dirname(candidate1))) return candidate1
+      if (!fs.existsSync(path.dirname(candidate2))) {
+         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
+      }
+      return candidate2
+   } catch {
+      return candidate2
+   }
+}
+
+function loadRentalsFromDisk(): RentalRecord[] | null {
+   try {
+      const p = getRentalsDataPath()
+      if (fs.existsSync(p)) {
+         const raw = fs.readFileSync(p, 'utf8')
+         const parsed = JSON.parse(raw)
+         if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed
+         }
+      }
+   } catch (err) {
+      console.warn('[RentalsStore] Failed to load from disk:', err)
+   }
+   return null
+}
+
+export function saveRentalsToDisk(): void {
+   try {
+      const p = getRentalsDataPath()
+      if (!fs.existsSync(path.dirname(p))) {
+         fs.mkdirSync(path.dirname(p), { recursive: true })
+      }
+      fs.writeFileSync(p, JSON.stringify(getAllRentals(), null, 2), 'utf8')
+   } catch (err) {
+      console.warn('[RentalsStore] Failed to save to disk:', err)
+   }
+}
+
 // Attach to global for Next.js hot reload persistence
 declare global {
    // eslint-disable-next-line no-var
@@ -165,7 +210,9 @@ declare global {
 }
 
 if (!global.__storefrontRentals) {
-   global.__storefrontRentals = globalRentals
+   const fromDisk = loadRentalsFromDisk()
+   global.__storefrontRentals = fromDisk && fromDisk.length > 0 ? fromDisk : globalRentals
+   saveRentalsToDisk()
 }
 
 export function getAllRentals(): RentalRecord[] {
@@ -213,6 +260,7 @@ export function createNewRental(data: Omit<RentalRecord, 'id' | 'createdAt'>): R
       createdAt: new Date().toISOString(),
    }
    global.__storefrontRentals = [newRental, ...(global.__storefrontRentals || [])]
+   saveRentalsToDisk()
    return newRental
 }
 
@@ -229,5 +277,6 @@ export function updateRental(
       ...updates,
    }
    rentals[idx] = updated
+   saveRentalsToDisk()
    return updated
 }
