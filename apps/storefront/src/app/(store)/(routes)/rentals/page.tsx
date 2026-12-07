@@ -61,6 +61,186 @@ const METHOD_TEXT: Record<PaymentMethodType, string> = {
    cash: 'Naqd',
 }
 
+type CollateralOfferAdmin = {
+   id: string
+   itemName: string
+   itemType: string
+   condition: string
+   estimatedValue: number
+   photos: string[]
+   status: string
+   sellerDecisionNote?: string | null
+}
+
+type CustodyRecordAdmin = {
+   id: string
+   assetType: string
+   storageCode: string
+   conditionNotes?: string | null
+   receivedAt: string
+   releasedAt?: string | null
+   releasedTo?: string | null
+}
+
+function RentalCollateralManager({ rentalId, allowCustody }: { rentalId: string; allowCustody: boolean }) {
+   const [offers, setOffers] = useState<CollateralOfferAdmin[]>([])
+   const [records, setRecords] = useState<CustodyRecordAdmin[]>([])
+   const [expanded, setExpanded] = useState(false)
+   const [loading, setLoading] = useState(false)
+   const [busy, setBusy] = useState(false)
+   const [note, setNote] = useState('')
+   const [assetType, setAssetType] = useState('RENTED_PRODUCT')
+   const [storageCode, setStorageCode] = useState('')
+   const [conditionNotes, setConditionNotes] = useState('')
+   const [receivedPhoto, setReceivedPhoto] = useState('')
+
+   async function load() {
+      setLoading(true)
+      try {
+         const [offerRes, custodyRes] = await Promise.all([
+            fetch(`/api/rentals/${rentalId}/collateral`, { cache: 'no-store' }),
+            allowCustody ? fetch(`/api/rentals/${rentalId}/custody`, { cache: 'no-store' }) : Promise.resolve(null),
+         ])
+         const offerData = await offerRes.json().catch(() => [])
+         if (offerRes.ok) setOffers(Array.isArray(offerData) ? offerData : [])
+         if (custodyRes) {
+            const custodyData = await custodyRes.json().catch(() => [])
+            if (custodyRes.ok) setRecords(Array.isArray(custodyData) ? custodyData : [])
+         }
+      } catch {
+         toast.error('Garov yoki ombor ma’lumotlarini yuklab bo‘lmadi.')
+      } finally {
+         setLoading(false)
+      }
+   }
+
+   useEffect(() => { if (expanded) load() }, [expanded, rentalId])
+
+   async function decide(offerId: string, status: string) {
+      setBusy(true)
+      try {
+         const res = await fetch(`/api/rentals/${rentalId}/collateral`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ offerId, status, sellerDecisionNote: note }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) throw new Error(data.error || 'Qarorni saqlab bo‘lmadi.')
+         toast.success('Garov bo‘yicha qaror saqlandi.')
+         setNote('')
+         await load()
+      } catch (error: any) { toast.error(error?.message || 'Xatolik yuz berdi.') }
+      finally { setBusy(false) }
+   }
+
+   async function receiveAsset(e: React.FormEvent) {
+      e.preventDefault()
+      setBusy(true)
+      try {
+         const res = await fetch(`/api/rentals/${rentalId}/custody`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               assetType, storageCode, conditionNotes,
+               photos: receivedPhoto ? [receivedPhoto] : [],
+            }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) throw new Error(data.error || 'Omborga qabul qilib bo‘lmadi.')
+         toast.success('Saqlash qaydi yaratildi.')
+         setStorageCode(''); setConditionNotes(''); setReceivedPhoto('')
+         await load()
+      } catch (error: any) { toast.error(error?.message || 'Xatolik yuz berdi.') }
+      finally { setBusy(false) }
+   }
+
+   async function releaseAsset(recordId: string) {
+      const releasedTo = window.prompt('Buyumni kim qabul qilib olmoqda?')
+      if (!releasedTo?.trim()) return
+      setBusy(true)
+      try {
+         const res = await fetch(`/api/rentals/${rentalId}/custody`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ recordId, releasedTo: releasedTo.trim() }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) throw new Error(data.error || 'Topshirish qayd etilmadi.')
+         toast.success('Buyum topshirilgani qayd etildi.')
+         await load()
+      } catch (error: any) { toast.error(error?.message || 'Xatolik yuz berdi.') }
+      finally { setBusy(false) }
+   }
+
+   function readReceivedPhoto(file?: File) {
+      if (!file) return
+      if (file.size > 5 * 1024 * 1024) { toast.error('Rasm hajmi 5 MB dan oshmasin.'); return }
+      const reader = new FileReader()
+      reader.onload = () => setReceivedPhoto(String(reader.result || ''))
+      reader.readAsDataURL(file)
+   }
+
+   return (
+      <div className="border-t px-4 py-3 space-y-3">
+         <Button type="button" variant="outline" size="sm" className="text-xs" onClick={() => setExpanded((value) => !value)}>
+            <ShieldCheck className="h-3.5 w-3.5 mr-1.5" /> Garov va ombor nazorati {expanded ? 'yopish' : 'ochish'}
+         </Button>
+         {expanded && (
+            <div className="space-y-4 rounded-lg bg-muted/30 p-3">
+               <section className="space-y-2">
+                  <h4 className="text-sm font-semibold">Garov takliflari</h4>
+                  {loading ? <p className="text-xs text-muted-foreground">Yuklanmoqda...</p> : offers.length === 0 ? (
+                     <p className="text-xs text-muted-foreground">Hozircha garov taklifi yo‘q.</p>
+                  ) : offers.map((offer) => (
+                     <div key={offer.id} className="rounded-lg border bg-background p-3 space-y-2">
+                        <div className="flex flex-wrap justify-between gap-2">
+                           <strong className="text-sm">{offer.itemName} · {offer.itemType}</strong>
+                           <Badge variant={offer.status === 'ACCEPTED' ? 'default' : 'outline'}>{offer.status}</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">Qiymati: {formatPrice(offer.estimatedValue)} · Holati: {offer.condition}</p>
+                        {offer.photos?.map((photo, index) => <img key={index} src={photo} alt="Garov buyumi" className="h-20 w-20 rounded-md border object-cover" />)}
+                        {offer.sellerDecisionNote && <p className="text-xs">{offer.sellerDecisionNote}</p>}
+                        {['SUBMITTED', 'CHANGES_REQUESTED'].includes(offer.status) && (
+                           <div className="space-y-2">
+                              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Izoh (ixtiyoriy)" />
+                              <div className="flex flex-wrap gap-2">
+                                 <Button size="sm" disabled={busy} onClick={() => decide(offer.id, 'ACCEPTED')}>Qabul qilish</Button>
+                                 <Button size="sm" variant="outline" disabled={busy} onClick={() => decide(offer.id, 'CHANGES_REQUESTED')}>O‘zgartirish so‘rash</Button>
+                                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => decide(offer.id, 'REJECTED')}>Rad etish</Button>
+                              </div>
+                           </div>
+                        )}
+                     </div>
+                  ))}
+               </section>
+               {allowCustody && (
+                  <section className="space-y-3 border-t pt-3">
+                     <h4 className="text-sm font-semibold">Omborga qabul qilish va topshirish</h4>
+                     <p className="text-xs text-muted-foreground">Mahsulot va qabul qilingan garov uchun alohida saqlash kodi kiriting. Bu qayd ombor mavjudligini o‘zi tasdiqlamaydi.</p>
+                     <form onSubmit={receiveAsset} className="grid gap-2 sm:grid-cols-2">
+                        <select className="h-10 rounded-md border bg-background px-3 text-sm" value={assetType} onChange={(e) => setAssetType(e.target.value)}>
+                           <option value="RENTED_PRODUCT">Arendaga beriladigan mahsulot</option>
+                           <option value="COLLATERAL">Garov buyumi</option>
+                        </select>
+                        <Input required value={storageCode} onChange={(e) => setStorageCode(e.target.value)} placeholder="Saqlash kodi" />
+                        <Input value={conditionNotes} onChange={(e) => setConditionNotes(e.target.value)} placeholder="Qabul paytidagi holati" />
+                        <Input type="file" accept="image/*" onChange={(e) => readReceivedPhoto(e.target.files?.[0])} />
+                        <Button type="submit" disabled={busy} className="sm:col-span-2">Omborga qabul qilinganini qayd etish</Button>
+                     </form>
+                     {receivedPhoto && <img src={receivedPhoto} alt="Qabul qilish rasmi" className="h-20 w-20 rounded-md border object-cover" />}
+                     <div className="space-y-2">
+                        {records.map((record) => (
+                           <div key={record.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-3 text-xs">
+                              <div><strong>{record.assetType === 'COLLATERAL' ? 'Garov' : 'Arenda mahsuloti'}</strong><p className="text-muted-foreground">Kod: {record.storageCode} · {record.conditionNotes || 'Holat qaydi yo‘q'}</p><p>{record.releasedAt ? `Topshirildi: ${record.releasedTo || ''}` : 'Saqlashda'}</p></div>
+                              {!record.releasedAt && <Button size="sm" variant="outline" disabled={busy} onClick={() => releaseAsset(record.id)}>Topshirishni qayd etish</Button>}
+                           </div>
+                        ))}
+                     </div>
+                  </section>
+               )}
+            </div>
+         )}
+      </div>
+   )
+}
+
 export default function RentalsAdminPage() {
    const { authenticated, isAdmin, isSuperAdmin, isLoadingAuth } = useAuthenticated()
    const canManage = authenticated && (isAdmin || isSuperAdmin)
@@ -701,6 +881,7 @@ export default function RentalsAdminPage() {
                               </div>
                            </div>
                         </div>
+                        <RentalCollateralManager rentalId={rental.id} allowCustody={isAdmin || isSuperAdmin} />
                      </Card>
                   )
                })
