@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyJWT } from '@/lib/jwt'
 import { findUserById, isUserAdmin, isUserSuperAdmin } from '@/lib/users-store'
-import { getSellerByUser, isApprovedSeller } from '@/lib/seller-store'
+import { getSellerByUserAsync } from '@/lib/seller-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,8 +45,8 @@ export async function GET(req: NextRequest) {
 
       const isAdmin = isUserAdmin(user)
       const isSuper = isUserSuperAdmin(user)
-      const sellerProfile = getSellerByUser(user)
-      const approvedSeller = isApprovedSeller(user)
+      const sellerProfile = await getSellerByUserAsync(user)
+      const approvedSeller = sellerProfile?.status === 'APPROVED'
 
       return NextResponse.json({
          authenticated: true,

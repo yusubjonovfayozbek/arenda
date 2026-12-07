@@ -1,8 +1,6 @@
-import prisma, { isDatabaseConfigured } from '@/lib/prisma'
 import { requireAuth, verifyOriginForMutation } from '@/lib/server-auth'
 import {
-   getSellerByUser,
-   isApprovedSeller,
+   getSellerByUserAsync,
    submitSellerApplication,
 } from '@/lib/seller-store'
 import { NextRequest, NextResponse } from 'next/server'
@@ -13,25 +11,24 @@ export async function GET(req: NextRequest) {
    const { user, errorResponse } = await requireAuth(req)
    if (errorResponse || !user) return errorResponse!
 
-   let dbSellerProfile = null
-   if (isDatabaseConfigured()) {
-      try {
-         dbSellerProfile = await prisma.sellerProfile.findUnique({
-            where: { userId: user.id },
-         })
-      } catch {
-         // Non-fatal fallback to store record when DB is migrating
-      }
+   try {
+      const sellerProfile = await getSellerByUserAsync(user)
+
+      return NextResponse.json({
+         status: 'success',
+         isSeller: sellerProfile?.status === 'APPROVED',
+         sellerProfile,
+      })
+   } catch (error: any) {
+      console.error('[SELLER_PROFILE_GET]', error)
+      return NextResponse.json(
+         {
+            status: 'error',
+            error: error?.message || 'Ijarachi profilini ma’lumotlar bazasidan olishda xatolik.',
+         },
+         { status: 500 }
+      )
    }
-
-   const storeProfile = getSellerByUser(user)
-   const sellerProfile = dbSellerProfile || storeProfile || null
-
-   return NextResponse.json({
-      status: 'success',
-      isSeller: sellerProfile?.status === 'APPROVED' || isApprovedSeller(user),
-      sellerProfile,
-   })
 }
 
 export async function POST(req: NextRequest) {
@@ -80,7 +77,7 @@ export async function POST(req: NextRequest) {
          )
       }
 
-      const existing = getSellerByUser(user)
+      const existing = await getSellerByUserAsync(user)
       if (existing?.status === 'APPROVED') {
          return NextResponse.json({
             status: 'success',

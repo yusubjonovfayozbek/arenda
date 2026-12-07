@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAuth, verifyOriginForMutation } from '@/lib/server-auth'
 import {
-   getSellerByUser,
-   isApprovedSeller,
+   getSellerByUserAsync,
    submitSellerApplication,
 } from '@/lib/seller-store'
 
@@ -12,12 +11,20 @@ export async function GET(req: NextRequest) {
    const { user, errorResponse } = await requireAuth(req)
    if (errorResponse) return errorResponse
 
-   const application = getSellerByUser(user)
-   return NextResponse.json({
-      status: 'success',
-      isSeller: isApprovedSeller(user),
-      application,
-   })
+   try {
+      const application = await getSellerByUserAsync(user)
+      return NextResponse.json({
+         status: 'success',
+         isSeller: application?.status === 'APPROVED',
+         application,
+      })
+   } catch (error: any) {
+      console.error('[SELLER_APPLY_GET]', error)
+      return NextResponse.json(
+         { status: 'error', error: error?.message || 'Arizani yuklashda xatolik.' },
+         { status: 500 }
+      )
+   }
 }
 
 export async function POST(req: NextRequest) {
@@ -63,7 +70,7 @@ export async function POST(req: NextRequest) {
          )
       }
 
-      const existing = getSellerByUser(user)
+      const existing = await getSellerByUserAsync(user)
       if (existing?.status === 'APPROVED') {
          return NextResponse.json({
             status: 'success',

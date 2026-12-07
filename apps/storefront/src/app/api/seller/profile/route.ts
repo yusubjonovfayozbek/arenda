@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSeller } from '@/lib/server-auth'
 import {
-   getMarketplaceSettings,
+   getMarketplaceSettingsAsync,
    updateSellerShopProfile,
 } from '@/lib/seller-store'
 
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
    const { user, sellerProfile, isAdmin, errorResponse } = await requireSeller(req)
    if (errorResponse) return errorResponse
 
-   const settings = getMarketplaceSettings()
+   const settings = await getMarketplaceSettingsAsync()
 
    return NextResponse.json({
       status: 'success',

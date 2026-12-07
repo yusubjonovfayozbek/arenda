@@ -1,7 +1,7 @@
 import crypto from 'crypto'
 import prisma, { isDatabaseConfigured } from '@/lib/prisma'
 import { getProductById } from '@/lib/products-store'
-import { calculateCommissionAndPayout, getSellerCommissionRate } from '@/lib/seller-store'
+import { calculateCommissionAndPayout, getSellerCommissionRateAsync } from '@/lib/seller-store'
 import type { PaymentMethodType, PaymentStatusType } from '@/types/rental'
 
 export class RentalServiceError extends Error {
@@ -233,7 +233,7 @@ export async function createRentalTransactional(input: CreateRentalInput) {
          const paidAmountUzs = toUzsAmount(totalAmount)
 
          const ownerId = product.ownerId || catalogProduct?.ownerId || null
-         const commissionRate = getSellerCommissionRate(ownerId)
+         const commissionRate = await getSellerCommissionRateAsync(ownerId)
          const { commissionAmount, sellerPayout } = calculateCommissionAndPayout(
             totalAmount,
             deposit,

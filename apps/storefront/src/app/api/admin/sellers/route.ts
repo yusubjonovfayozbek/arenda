@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/server-auth'
 import {
-   getAllSellers,
-   getMarketplaceSettings,
+   getAllSellersAsync,
+   getMarketplaceSettingsAsync,
    reviewSellerApplication,
    type SellerStatus,
 } from '@/lib/seller-store'
@@ -21,9 +21,9 @@ export async function GET(req: NextRequest) {
    const { errorResponse } = await requireAdmin(req)
    if (errorResponse) return errorResponse
 
-   const sellers = getAllSellers()
+   const sellers = await getAllSellersAsync()
    const allProducts = getAllProducts()
-   const settings = getMarketplaceSettings()
+   const settings = await getMarketplaceSettingsAsync()
 
    const enriched = sellers
       .map((s) => ({

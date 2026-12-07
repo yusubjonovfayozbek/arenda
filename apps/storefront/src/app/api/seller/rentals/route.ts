@@ -4,8 +4,8 @@ import { requireSeller } from '@/lib/server-auth'
 import { getProductsByOwnerId } from '@/lib/products-store'
 import {
    calculateCommissionAndPayout,
-   getMarketplaceSettings,
-   getSellerCommissionRate,
+   getMarketplaceSettingsAsync,
+   getSellerCommissionRateAsync,
 } from '@/lib/seller-store'
 
 export const dynamic = 'force-dynamic'
@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
    if (errorResponse) return errorResponse
 
    const commissionRate = sellerProfile
-      ? getSellerCommissionRate(sellerProfile.id)
-      : getMarketplaceSettings().defaultCommissionRate
+      ? await getSellerCommissionRateAsync(sellerProfile.id)
+      : (await getMarketplaceSettingsAsync()).defaultCommissionRate
 
    if (!isDatabaseConfigured()) {
       return NextResponse.json({

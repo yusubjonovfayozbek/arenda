@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAdmin } from '@/lib/server-auth'
 import {
-   getMarketplaceSettings,
+   getMarketplaceSettingsAsync,
    updateMarketplaceSettings,
 } from '@/lib/seller-store'
 
@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
 
    return NextResponse.json({
       status: 'success',
-      settings: getMarketplaceSettings(),
+      settings: await getMarketplaceSettingsAsync(),
    })
 }
 

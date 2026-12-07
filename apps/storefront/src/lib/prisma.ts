@@ -694,11 +694,19 @@ function createModelHandler(modelName: string) {
 }
 
 // Fallback mock proxy adhering to AI Studio mock template
-const mockProxy = new Proxy(
+const mockProxy: any = new Proxy(
    {},
    {
       get: (_, prop: string) => {
          if (prop === '$connect' || prop === '$disconnect') return async () => {}
+         if (prop === '$transaction') {
+            return async (arg: any) => {
+               if (typeof arg === 'function') return arg(mockProxy)
+               if (Array.isArray(arg)) return Promise.all(arg)
+               return null
+            }
+         }
+         if (prop === '$queryRaw') return async () => []
          return createModelHandler(prop.toLowerCase())
       },
    }
@@ -769,14 +777,64 @@ async function bootstrapDatabase(db: any) {
 
       const { defaultOwners } = require('./products-store')
       for (const owner of defaultOwners) {
+         const seedUserId = owner.userId || owner.id
+         const seedEmail = owner.email || `${owner.id}@arenda.uz`
+         await db.user.upsert({
+            where: { id: seedUserId },
+            update: {},
+            create: {
+               id: seedUserId,
+               name: owner.name,
+               email: seedEmail,
+               phone: owner.phone || null,
+               role: 'SELLER',
+               isEmailVerified: true,
+               isPhoneVerified: true,
+            },
+         }).catch(() => {})
+
          await db.owner.upsert({
             where: { id: owner.id },
-            update: { name: owner.name, region: owner.region },
+            update: {
+               userId: seedUserId,
+               name: owner.name,
+               shopName: owner.shopName || owner.name,
+               region: owner.region,
+            },
             create: {
                id: owner.id,
-               email: owner.email,
+               userId: seedUserId,
+               email: seedEmail,
+               phone: owner.phone || null,
                name: owner.name,
+               shopName: owner.shopName || owner.name,
                region: owner.region,
+               bio: owner.bio || null,
+               avatar: owner.avatar || null,
+               status: 'APPROVED',
+               commissionRate: 10,
+            },
+         }).catch(() => {})
+
+         await db.sellerProfile.upsert({
+            where: { ownerId: owner.id },
+            update: {
+               shopName: owner.shopName || owner.name,
+               region: owner.region || 'Toshkent, Chilonzor',
+            },
+            create: {
+               id: owner.id,
+               ownerId: owner.id,
+               userId: seedUserId,
+               fullName: owner.name,
+               shopName: owner.shopName || owner.name,
+               phone: owner.phone || '+998 90 000 00 00',
+               region: owner.region || 'Toshkent, Chilonzor',
+               address: owner.region || 'Toshkent shahri',
+               bio: owner.bio || 'Tasdiqlangan arenda hamkori',
+               categoryFocus: 'Elektronika va jihozlar',
+               status: 'APPROVED',
+               commissionRate: 10,
             },
          }).catch(() => {})
       }

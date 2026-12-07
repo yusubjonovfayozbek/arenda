@@ -7,8 +7,7 @@ import {
    type UserRecord,
 } from '@/lib/users-store'
 import {
-   getSellerByUser,
-   isApprovedSeller,
+   getSellerByUserAsync,
    type SellerProfileRecord,
 } from '@/lib/seller-store'
 
@@ -117,8 +116,8 @@ export async function requireSeller(
    }
 
    const isAdmin = isUserAdmin(user) || isUserSuperAdmin(user)
-   const sellerProfile = getSellerByUser(user)
-   const approved = isApprovedSeller(user)
+   const sellerProfile = await getSellerByUserAsync(user)
+   const approved = sellerProfile?.status === 'APPROVED'
 
    if (!isAdmin && !approved) {
       return {

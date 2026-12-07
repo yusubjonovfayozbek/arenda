@@ -8,7 +8,7 @@ import {
    getAllProducts,
    getProductsByOwnerId,
 } from '@/lib/products-store'
-import { getMarketplaceSettings, syncSellerToPostgres } from '@/lib/seller-store'
+import { getMarketplaceSettingsAsync, syncSellerToPostgres } from '@/lib/seller-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
          )
       }
 
-      const settings = getMarketplaceSettings()
+      const settings = await getMarketplaceSettingsAsync()
       const moderationStatus =
          isAdmin || settings.autoApproveProducts ? 'APPROVED' : 'PENDING_REVIEW'
 
@@ -138,85 +138,77 @@ export async function POST(req: NextRequest) {
       })
 
       if (isDatabaseConfigured()) {
-         try {
-            if (sellerProfile) {
-               await syncSellerToPostgres(sellerProfile)
-            }
-            const bId = newProduct.brandId || 'brand_bkid'
-            if (newProduct.brand) {
-               await prisma.brand
-                  .upsert({
-                     where: { id: bId },
-                     update: { title: newProduct.brand.title },
-                     create: {
-                        id: bId,
-                        title: newProduct.brand.title || 'Arenda',
-                        description: newProduct.brand.description,
-                        logo: newProduct.brand.logo,
-                     },
-                  })
-                  .catch(() => {})
-            }
-            const catList = newProduct.categories || []
-            for (const cat of catList) {
-               await prisma.category
-                  .upsert({
-                     where: { id: cat.id },
-                     update: { title: cat.title },
-                     create: {
-                        id: cat.id,
-                        title: cat.title,
-                        description: cat.description,
-                     },
-                  })
-                  .catch(() => {})
-            }
-            await prisma.product.upsert({
-               where: { id: newProduct.id },
-               update: {
-                  title: newProduct.title,
-                  price: newProduct.price,
-                  weeklyPrice: newProduct.weeklyPrice ?? null,
-                  monthlyPrice: newProduct.monthlyPrice ?? null,
-                  discount: newProduct.discount,
-                  deposit: newProduct.deposit || 0,
-                  stock: newProduct.stock,
-                  region: newProduct.region || null,
-                  rentalMode: newProduct.rentalMode || 'both',
-                  moderationStatus: newProduct.moderationStatus || 'APPROVED',
-                  description: newProduct.description,
-                  images: newProduct.images,
-                  isAvailable: newProduct.isAvailable,
-                  brandId: bId,
-                  ownerId: ownerInfo.id,
-               },
+         if (sellerProfile) {
+            await syncSellerToPostgres(sellerProfile)
+         }
+         const bId = newProduct.brandId || 'brand_bkid'
+         if (newProduct.brand) {
+            await prisma.brand.upsert({
+               where: { id: bId },
+               update: { title: newProduct.brand.title },
                create: {
-                  id: newProduct.id,
-                  title: newProduct.title,
-                  price: newProduct.price,
-                  weeklyPrice: newProduct.weeklyPrice ?? null,
-                  monthlyPrice: newProduct.monthlyPrice ?? null,
-                  discount: newProduct.discount,
-                  deposit: newProduct.deposit || 0,
-                  stock: newProduct.stock,
-                  region: newProduct.region || null,
-                  rentalMode: newProduct.rentalMode || 'both',
-                  moderationStatus: newProduct.moderationStatus || 'APPROVED',
-                  description: newProduct.description,
-                  images: newProduct.images,
-                  isAvailable: newProduct.isAvailable,
-                  isFeatured: false,
-                  brandId: bId,
-                  ownerId: ownerInfo.id,
-                  categories:
-                     catList.length > 0
-                        ? { connect: catList.map((c) => ({ id: c.id })) }
-                        : undefined,
+                  id: bId,
+                  title: newProduct.brand.title || 'Arenda',
+                  description: newProduct.brand.description,
+                  logo: newProduct.brand.logo,
                },
             })
-         } catch (dbErr) {
-            console.warn('[SELLER_PRODUCTS_POST] Prisma sync skipped:', dbErr)
          }
+         const catList = newProduct.categories || []
+         for (const cat of catList) {
+            await prisma.category.upsert({
+               where: { id: cat.id },
+               update: { title: cat.title },
+               create: {
+                  id: cat.id,
+                  title: cat.title,
+                  description: cat.description,
+               },
+            })
+         }
+         await prisma.product.upsert({
+            where: { id: newProduct.id },
+            update: {
+               title: newProduct.title,
+               price: newProduct.price,
+               weeklyPrice: newProduct.weeklyPrice ?? null,
+               monthlyPrice: newProduct.monthlyPrice ?? null,
+               discount: newProduct.discount,
+               deposit: newProduct.deposit || 0,
+               stock: newProduct.stock,
+               region: newProduct.region || null,
+               rentalMode: newProduct.rentalMode || 'both',
+               moderationStatus: newProduct.moderationStatus || 'APPROVED',
+               description: newProduct.description,
+               images: newProduct.images,
+               isAvailable: newProduct.isAvailable,
+               brandId: bId,
+               ownerId: ownerInfo.id,
+            },
+            create: {
+               id: newProduct.id,
+               title: newProduct.title,
+               price: newProduct.price,
+               weeklyPrice: newProduct.weeklyPrice ?? null,
+               monthlyPrice: newProduct.monthlyPrice ?? null,
+               discount: newProduct.discount,
+               deposit: newProduct.deposit || 0,
+               stock: newProduct.stock,
+               region: newProduct.region || null,
+               rentalMode: newProduct.rentalMode || 'both',
+               moderationStatus: newProduct.moderationStatus || 'APPROVED',
+               description: newProduct.description,
+               images: newProduct.images,
+               isAvailable: newProduct.isAvailable,
+               isFeatured: false,
+               brandId: bId,
+               ownerId: ownerInfo.id,
+               categories:
+                  catList.length > 0
+                     ? { connect: catList.map((c) => ({ id: c.id })) }
+                     : undefined,
+            },
+         })
       }
 
       return NextResponse.json({

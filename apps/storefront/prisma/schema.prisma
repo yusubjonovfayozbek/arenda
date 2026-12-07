@@ -84,8 +84,9 @@ model Owner {
   reviewedAt      DateTime?
   OTP             String?
 
-  products Product[]
-  reviews  OwnerReview[]
+  products      Product[]
+  reviews       OwnerReview[]
+  sellerProfile SellerProfile?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -109,6 +110,8 @@ model OwnerReview {
 
 model SellerProfile {
   id              String    @id @default(cuid())
+  ownerId         String    @unique
+  owner           Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   userId          String    @unique
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   fullName        String?
