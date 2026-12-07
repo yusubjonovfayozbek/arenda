@@ -1,0 +1,108 @@
+[
+  {
+    "slug": "arenda-uz-yangi-filiallar",
+    "title": "Arenda.uz platformasida yangi qulayliklar va kengaytirilgan kafolat tizimi",
+    "description": "Platformamizda endi barcha ijara mahsulotlari uchun tezkor yetkazib berish va 100% holat kafolati yo‘lga qo‘yildi.",
+    "image": "https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1200&q=80",
+    "categories": [
+      "Yangiliklar",
+      "Aksiya",
+      "Servis"
+    ],
+    "keywords": [
+      "arenda",
+      "yangiliklar",
+      "kafolat"
+    ],
+    "content": "Arenda.uz mijozlari uchun katta yangilik!\n\nBiz har bir mijozimizning qulayligi va xavfsizligini ta'minlash maqsadida yangi xizmatlarni joriy qildik:\n\n### 1. Tezkor yetkazib berish\nToshkent shahrida 2 soat ichida, viloyat markazlarida esa 24 soat ichida buyurtmangiz eshagingizgacha yetkazib beriladi.\n\n### 2. Tekshirilgan uskunalar\nHar bir elektronika, kamera va audio uskunasi topshirilishidan oldin to'liq diagnostikadan o'tkaziladi.\n\n### 3. Moslashuvchan tariflar\nUzoq muddatli ijarada kunlik to'lovlar 40% gacha arzonlashadi.",
+    "authorId": "author_admin",
+    "author": {
+      "id": "author_admin",
+      "name": "Arenda.uz Tahririyati",
+      "email": "admin@arenda.uz",
+      "phone": "+998 71 200 00 00",
+      "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80"
+    },
+    "createdAt": "2024-04-15T00:00:00.000Z",
+    "updatedAt": "2024-04-15T00:00:00.000Z"
+  },
+  {
+    "slug": "how-can-ai",
+    "title": "How can AI be used to generate revenue in the cryptocurrency space",
+    "description": "In this article, we explore how decentralized organizations leverage AI tools to automate workflows and optimize returns.",
+    "image": "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+    "categories": [
+      "technology",
+      "architecture"
+    ],
+    "keywords": [
+      "ai",
+      "crypto",
+      "technology"
+    ],
+    "content": "In this blog post we will explore how AI can be used to generate revenue in the digital commerce space.\n\n### Automation at Scale\nModern tools allow organizations to scale operations without proportional cost increases.\n\n### Future Outlook\nIntegrated systems will continue to evolve and adapt to real-time market demands.",
+    "authorId": "author_admin",
+    "author": {
+      "id": "author_admin",
+      "name": "Arenda.uz Tahririyati",
+      "email": "admin@arenda.uz",
+      "phone": "+998 71 200 00 00",
+      "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80"
+    },
+    "createdAt": "2023-03-01T00:00:00.000Z",
+    "updatedAt": "2023-03-01T00:00:00.000Z"
+  },
+  {
+    "slug": "how-ai-generated",
+    "title": "How AI-Generated Content Will Impact the Future of Architectural Engineering",
+    "description": "Discover how computer vision and diffusion models are revolutionizing modern product design and structure evaluation.",
+    "image": "https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80",
+    "categories": [
+      "technology",
+      "design"
+    ],
+    "keywords": [
+      "design",
+      "architecture",
+      "engineering"
+    ],
+    "content": "Architectural engineering has always adapted to new drafting methodologies.\n\n### Precision Modeling\nModern generative algorithms assist architects with structural analysis and lighting simulations.\n\n### Sustainable Architecture\nEnergy efficiency calculations can now run autonomously in early blueprint stages.",
+    "authorId": "author_admin",
+    "author": {
+      "id": "author_admin",
+      "name": "Arenda.uz Tahririyati",
+      "email": "admin@arenda.uz",
+      "phone": "+998 71 200 00 00",
+      "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80"
+    },
+    "createdAt": "2023-03-10T00:00:00.000Z",
+    "updatedAt": "2023-03-10T00:00:00.000Z"
+  },
+  {
+    "slug": "sci-fi-environmental",
+    "title": "Sci-Fi Environmental Concept Art with Midjourney",
+    "description": "Examples of how AI generated imagery can enhance conceptual product aesthetics and immersive storefront experiences.",
+    "image": "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=1200&q=80",
+    "categories": [
+      "technology",
+      "design",
+      "game-design"
+    ],
+    "keywords": [
+      "concept",
+      "art",
+      "scifi"
+    ],
+    "content": "Concept art shapes how modern consumer goods are envisioned before hitting the production floor.\n\n### Conceptual Exploration\nIterative prototyping accelerates aesthetic alignment and inspires novel form factors.",
+    "authorId": "author_admin",
+    "author": {
+      "id": "author_admin",
+      "name": "Arenda.uz Tahririyati",
+      "email": "admin@arenda.uz",
+      "phone": "+998 71 200 00 00",
+      "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80"
+    },
+    "createdAt": "2023-03-20T00:00:00.000Z",
+    "updatedAt": "2023-03-20T00:00:00.000Z"
+  }
+]

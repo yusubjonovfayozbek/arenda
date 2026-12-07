@@ -1,10 +1,19 @@
 /** @type {import('next').NextConfig} */
 
 module.exports = {
-    output: 'standalone',
+    distDir: process.env.NEXT_DIST_DIR || '.next',
+    cleanDistDir: false,
+    ...(process.env.STANDALONE === 'true' ? { output: 'standalone' } : {}),
     eslint: {
         ignoreDuringBuilds: true,
     },
+    webpack: (config, { dev }) => {
+        if (dev) {
+            config.cache = { type: 'memory' }
+        }
+        return config
+    },
+
     transpilePackages: [
         '@persepolis/mail',
         '@persepolis/oauth',

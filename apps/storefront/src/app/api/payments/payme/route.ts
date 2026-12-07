@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyOriginForMutation } from '@/lib/server-auth'
 
 const UZS_EXCHANGE_RATE = 12850
 const PAYME_MERCHANT_ID = process.env.PAYME_MERCHANT_ID || '64a1b2c3d4e5f6a7b8c9d0e1'
 
 export async function POST(req: NextRequest) {
+   const originError = verifyOriginForMutation(req)
+   if (originError) return originError
+
    try {
       const body = await req.json().catch(() => ({}))
       const {
@@ -17,8 +21,9 @@ export async function POST(req: NextRequest) {
          customerPhone,
       } = body
 
-      const safeAmountUsd = Number(amountUsd) || 0
-      const amountUzs = Math.round(safeAmountUsd * UZS_EXCHANGE_RATE)
+      const safeAmount = Math.max(0, Number(amountUsd) || 0)
+      const amountUzs = safeAmount >= 1000 ? Math.round(safeAmount) : Math.round(safeAmount * UZS_EXCHANGE_RATE)
+      const safeAmountUsd = safeAmount >= 1000 ? Number((safeAmount / UZS_EXCHANGE_RATE).toFixed(2)) : safeAmount
       // Payme amounts in tiyin (1 UZS = 100 tiyin)
       const amountInTiyin = amountUzs * 100
 

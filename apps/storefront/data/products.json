@@ -1,5 +1,284 @@
 [
   {
+    "id": "prod_1",
+    "title": "BKID Pipe",
+    "brandId": "brand_bkid",
+    "brand": {
+      "id": "brand_bkid",
+      "title": "BKID",
+      "description": "Design studio accessories",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_accessories",
+        "title": "Accessories",
+        "description": "Everyday accessories"
+      }
+    ],
+    "keywords": [
+      "pipe",
+      "brushed",
+      "wood"
+    ],
+    "price": 69990,
+    "discount": 5000,
+    "deposit": 35000,
+    "metadata": {
+      "deposit": 35000
+    },
+    "stock": 12,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "Brushed wood ergonomic design pipe with smooth matte finish.",
+    "images": [
+      "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-01T00:00:00.000Z",
+    "updatedAt": "2024-01-01T00:00:00.000Z"
+  },
+  {
+    "id": "prod_2",
+    "title": "Bang and Olufsen Speaker",
+    "brandId": "brand_bo",
+    "brand": {
+      "id": "brand_bo",
+      "title": "Bang and Olufsen",
+      "description": "High-end audio products",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_electronics",
+        "title": "Electronics",
+        "description": "Gadgets and electronic devices"
+      }
+    ],
+    "keywords": [
+      "speaker",
+      "audio",
+      "bluetooth"
+    ],
+    "price": 249990,
+    "discount": 20000,
+    "deposit": 125000,
+    "metadata": {
+      "deposit": 125000
+    },
+    "stock": 8,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "Portable Bluetooth speaker with acoustic precision and brushed aluminum grille.",
+    "images": [
+      "https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-02T00:00:00.000Z",
+    "updatedAt": "2024-01-02T00:00:00.000Z"
+  },
+  {
+    "id": "prod_3",
+    "title": "Audio Technica Turn-table",
+    "brandId": "brand_at",
+    "brand": {
+      "id": "brand_at",
+      "title": "Audio Technica",
+      "description": "Audio equipment specialist",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_electronics",
+        "title": "Electronics",
+        "description": "Gadgets and electronic devices"
+      }
+    ],
+    "keywords": [
+      "turntable",
+      "vinyl",
+      "analog"
+    ],
+    "price": 199990,
+    "discount": 15000,
+    "deposit": 100000,
+    "metadata": {
+      "deposit": 100000
+    },
+    "stock": 5,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "Direct-drive analog turntable delivering high-fidelity vinyl playback.",
+    "images": [
+      "https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-03T00:00:00.000Z",
+    "updatedAt": "2024-01-03T00:00:00.000Z"
+  },
+  {
+    "id": "prod_4",
+    "title": "Monocle Sneakers",
+    "brandId": "brand_monocle",
+    "brand": {
+      "id": "brand_monocle",
+      "title": "Monocle",
+      "description": "Lifestyle footwear and apparel",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_clothing",
+        "title": "Clothing",
+        "description": "Apparel and fashion wear"
+      }
+    ],
+    "keywords": [
+      "sneakers",
+      "shoes",
+      "footwear"
+    ],
+    "price": 120000,
+    "discount": 10000,
+    "deposit": 60000,
+    "metadata": {
+      "deposit": 60000
+    },
+    "stock": 15,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "Minimalist leather lace-up sneakers designed for all-day comfort.",
+    "images": [
+      "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-04T00:00:00.000Z",
+    "updatedAt": "2024-01-04T00:00:00.000Z"
+  },
+  {
+    "id": "prod_5",
+    "title": "Zone2 Mens Watch",
+    "brandId": "brand_zone2",
+    "brand": {
+      "id": "brand_zone2",
+      "title": "Zone2",
+      "description": "Watches and timepieces",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_accessories",
+        "title": "Accessories",
+        "description": "Everyday accessories"
+      }
+    ],
+    "keywords": [
+      "watch",
+      "horology",
+      "minimal"
+    ],
+    "price": 185000,
+    "discount": 0,
+    "deposit": 90000,
+    "metadata": {
+      "deposit": 90000
+    },
+    "stock": 10,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": true,
+    "description": "Swiss movement stainless steel analog watch with genuine leather strap.",
+    "images": [
+      "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-05T00:00:00.000Z",
+    "updatedAt": "2024-01-05T00:00:00.000Z"
+  },
+  {
+    "id": "prod_6",
+    "title": "Carl Hauser Scanner",
+    "brandId": "brand_ch",
+    "brand": {
+      "id": "brand_ch",
+      "title": "Carl Hauser",
+      "description": "Minimalist industrial technology",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": [
+      {
+        "id": "cat_electronics",
+        "title": "Electronics",
+        "description": "Gadgets and electronic devices"
+      }
+    ],
+    "keywords": [
+      "scanner",
+      "desktop",
+      "minimal"
+    ],
+    "price": 89990,
+    "discount": 0,
+    "deposit": 45000,
+    "metadata": {
+      "deposit": 45000
+    },
+    "stock": 7,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": false,
+    "description": "Ultra-slim high-resolution portable document scanner.",
+    "images": [
+      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2024-01-06T00:00:00.000Z",
+    "updatedAt": "2024-01-06T00:00:00.000Z"
+  },
+  {
+    "id": "prod_1794156105490_vzsf",
+    "title": "DJI Ronin RS3 Gimbal",
+    "brandId": "brand_bkid",
+    "brand": {
+      "id": "brand_bkid",
+      "title": "BKID",
+      "description": "Design studio accessories",
+      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
+    },
+    "categories": {
+      "set": [
+        {
+          "id": "cat_electronics"
+        }
+      ]
+    },
+    "keywords": [
+      "dji ronin rs3 gimbal",
+      "bkid"
+    ],
+    "price": 85000,
+    "discount": 0,
+    "deposit": 40000,
+    "metadata": {
+      "deposit": 40000
+    },
+    "stock": 3,
+    "isPhysical": true,
+    "isAvailable": true,
+    "isFeatured": false,
+    "description": "Professional stabilizator",
+    "images": [
+      "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80"
+    ],
+    "orders": [],
+    "createdAt": "2026-11-08T16:41:45.491Z",
+    "updatedAt": "2026-11-08T16:41:45.492Z"
+  },
+  {
     "id": "prod_1793791365191_1518",
     "title": "Sony FX3 Full-Frame Cinema Camera",
     "brandId": "brand_bkid",
@@ -20,11 +299,11 @@
       "sony fx3 full-frame cinema camera",
       "bkid"
     ],
-    "price": 149.99,
+    "price": 149990,
     "discount": 0,
-    "deposit": 75,
+    "deposit": 75000,
     "metadata": {
-      "deposit": 75
+      "deposit": 75000
     },
     "stock": 1,
     "isPhysical": true,
@@ -62,11 +341,11 @@
       "sony fx3 full-frame cinema camera",
       "sony alpha"
     ],
-    "price": 149.99,
+    "price": 149990,
     "discount": 0,
-    "deposit": 75,
+    "deposit": 75000,
     "metadata": {
-      "deposit": 75
+      "deposit": 75000
     },
     "stock": 1,
     "isPhysical": true,
@@ -79,245 +358,5 @@
     "orders": [],
     "createdAt": "2026-11-04T11:22:45.190Z",
     "updatedAt": "2026-11-04T11:22:45.190Z"
-  },
-  {
-    "id": "prod_1",
-    "title": "BKID Pipe",
-    "brandId": "brand_bkid",
-    "brand": {
-      "id": "brand_bkid",
-      "title": "BKID",
-      "description": "Design studio accessories",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_accessories",
-        "title": "Accessories",
-        "description": "Everyday accessories"
-      }
-    ],
-    "keywords": [
-      "pipe",
-      "brushed",
-      "wood"
-    ],
-    "price": 69.99,
-    "discount": 5,
-    "deposit": 35,
-    "metadata": {
-      "deposit": 35
-    },
-    "stock": 12,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": true,
-    "description": "Brushed wood ergonomic design pipe with smooth matte finish.",
-    "images": [
-      "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z"
-  },
-  {
-    "id": "prod_2",
-    "title": "Bang and Olufsen Speaker",
-    "brandId": "brand_bo",
-    "brand": {
-      "id": "brand_bo",
-      "title": "Bang and Olufsen",
-      "description": "High-end audio products",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_electronics",
-        "title": "Electronics",
-        "description": "Gadgets and electronic devices"
-      }
-    ],
-    "keywords": [
-      "speaker",
-      "audio",
-      "bluetooth"
-    ],
-    "price": 249.99,
-    "discount": 20,
-    "deposit": 125,
-    "metadata": {
-      "deposit": 125
-    },
-    "stock": 8,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": true,
-    "description": "Portable Bluetooth speaker with acoustic precision and brushed aluminum grille.",
-    "images": [
-      "https://images.unsplash.com/photo-1545454675-3531b543be5d?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-02T00:00:00.000Z",
-    "updatedAt": "2024-01-02T00:00:00.000Z"
-  },
-  {
-    "id": "prod_3",
-    "title": "Audio Technica Turn-table",
-    "brandId": "brand_at",
-    "brand": {
-      "id": "brand_at",
-      "title": "Audio Technica",
-      "description": "Audio equipment specialist",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_electronics",
-        "title": "Electronics",
-        "description": "Gadgets and electronic devices"
-      }
-    ],
-    "keywords": [
-      "turntable",
-      "vinyl",
-      "analog"
-    ],
-    "price": 199.99,
-    "discount": 15,
-    "deposit": 100,
-    "metadata": {
-      "deposit": 100
-    },
-    "stock": 5,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": true,
-    "description": "Direct-drive analog turntable delivering high-fidelity vinyl playback.",
-    "images": [
-      "https://images.unsplash.com/photo-1539185441755-769473a23570?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-03T00:00:00.000Z",
-    "updatedAt": "2024-01-03T00:00:00.000Z"
-  },
-  {
-    "id": "prod_4",
-    "title": "Monocle Sneakers",
-    "brandId": "brand_monocle",
-    "brand": {
-      "id": "brand_monocle",
-      "title": "Monocle",
-      "description": "Lifestyle footwear and apparel",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_clothing",
-        "title": "Clothing",
-        "description": "Apparel and fashion wear"
-      }
-    ],
-    "keywords": [
-      "sneakers",
-      "shoes",
-      "footwear"
-    ],
-    "price": 120,
-    "discount": 10,
-    "deposit": 60,
-    "metadata": {
-      "deposit": 60
-    },
-    "stock": 15,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": true,
-    "description": "Minimalist leather lace-up sneakers designed for all-day comfort.",
-    "images": [
-      "https://images.unsplash.com/photo-1549298916-b41d501d3772?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-04T00:00:00.000Z",
-    "updatedAt": "2024-01-04T00:00:00.000Z"
-  },
-  {
-    "id": "prod_5",
-    "title": "Zone2 Mens Watch",
-    "brandId": "brand_zone2",
-    "brand": {
-      "id": "brand_zone2",
-      "title": "Zone2",
-      "description": "Watches and timepieces",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_accessories",
-        "title": "Accessories",
-        "description": "Everyday accessories"
-      }
-    ],
-    "keywords": [
-      "watch",
-      "horology",
-      "minimal"
-    ],
-    "price": 185,
-    "discount": 0,
-    "deposit": 90,
-    "metadata": {
-      "deposit": 90
-    },
-    "stock": 10,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": true,
-    "description": "Swiss movement stainless steel analog watch with genuine leather strap.",
-    "images": [
-      "https://images.unsplash.com/photo-1524805444758-089113d48a6d?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-05T00:00:00.000Z",
-    "updatedAt": "2024-01-05T00:00:00.000Z"
-  },
-  {
-    "id": "prod_6",
-    "title": "Carl Hauser Scanner",
-    "brandId": "brand_ch",
-    "brand": {
-      "id": "brand_ch",
-      "title": "Carl Hauser",
-      "description": "Minimalist industrial technology",
-      "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
-    },
-    "categories": [
-      {
-        "id": "cat_electronics",
-        "title": "Electronics",
-        "description": "Gadgets and electronic devices"
-      }
-    ],
-    "keywords": [
-      "scanner",
-      "desktop",
-      "minimal"
-    ],
-    "price": 89.99,
-    "discount": 0,
-    "deposit": 45,
-    "metadata": {
-      "deposit": 45
-    },
-    "stock": 7,
-    "isPhysical": true,
-    "isAvailable": true,
-    "isFeatured": false,
-    "description": "Ultra-slim high-resolution portable document scanner.",
-    "images": [
-      "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=800&q=80"
-    ],
-    "orders": [],
-    "createdAt": "2024-01-06T00:00:00.000Z",
-    "updatedAt": "2024-01-06T00:00:00.000Z"
   }
 ]

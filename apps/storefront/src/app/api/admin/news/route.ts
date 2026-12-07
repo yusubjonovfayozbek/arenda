@@ -1,53 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyJWT } from '@/lib/jwt'
-import {
-   findUserById,
-   findUserByLogin,
-   isUserAdmin,
-   isUserSuperAdmin,
-} from '@/lib/users-store'
+import { requireAdmin } from '@/lib/server-auth'
 import {
    getAllBlogs,
    createBlog,
+   updateBlog,
    deleteBlog,
-   getBlogBySlug,
 } from '@/lib/news-store'
+import prisma from '@/lib/prisma'
 
-async function resolveCaller(req: NextRequest) {
-   let token = req.cookies.get('token')?.value
-   if (!token && req.headers.get('Authorization')?.startsWith('Bearer ')) {
-      token = req.headers.get('Authorization')?.substring(7)
-   }
+export const dynamic = 'force-dynamic'
 
-   if (token) {
-      try {
-         const { sub } = await verifyJWT<{ sub: string }>(token)
-         if (sub) {
-            const user = findUserById(sub)
-            if (user) return user
-         }
-      } catch {
-         // Invalid or expired token
-      }
-   }
-
-   const isSuperCookie = req.cookies.get('is_super_admin')?.value === 'true'
-   if (isSuperCookie) {
-      return findUserByLogin('admin')
-   }
-
-   const isAdminCookie = req.cookies.get('is_admin')?.value === 'true'
-   if (isAdminCookie) {
-      return { id: 'admin_cookie', name: 'Admin', role: 'ADMIN' }
-   }
-
-   return null
-}
-
-// 1. GET: Fetch all news/blogs
+// 1. GET: Fetch all news/blogs (reads from Prisma DB first, falls back to disk/store)
 export async function GET() {
    try {
-      const blogs = getAllBlogs()
+      let blogs = getAllBlogs()
+      try {
+         const dbBlogs = await prisma.blog.findMany({
+            include: { author: true },
+            orderBy: { createdAt: 'desc' },
+         })
+         if (Array.isArray(dbBlogs) && dbBlogs.length > 0) {
+            blogs = dbBlogs
+         }
+      } catch (dbErr) {
+         console.warn('[AdminNews GET] Falling back to local blogs store:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          news: blogs,
@@ -61,21 +39,12 @@ export async function GET() {
    }
 }
 
-// 2. POST: Create a new news/blog post (Admin only)
+// 2. POST: Create a new news/blog post (Admin only, dual-write to PostgreSQL & Store)
 export async function POST(req: NextRequest) {
-   try {
-      const caller = await resolveCaller(req)
-      const isAdmin =
-         Boolean(caller && (isUserAdmin(caller as any) || isUserSuperAdmin(caller as any))) ||
-         req.cookies.get('is_admin')?.value === 'true' ||
-         req.cookies.get('is_super_admin')?.value === 'true'
+   const { user: caller, errorResponse } = await requireAdmin(req)
+   if (errorResponse || !caller) return errorResponse!
 
-      if (!isAdmin) {
-         return NextResponse.json(
-            { error: 'Ruxsat berilmagan. Faqat adminlar yangilik kirita oladi.' },
-            { status: 403 }
-         )
-      }
+   try {
 
       const body = await req.json()
       const { title, description, content, image, categories, authorName } = body
@@ -94,18 +63,61 @@ export async function POST(req: NextRequest) {
          )
       }
 
+      const authorTitle = authorName?.trim() || (caller as any)?.name || 'Arenda.uz Tahririyati'
+
+      // Always create in store first (to compute clean slug and defaults)
       const created = createBlog({
          title: title.trim(),
          description: description.trim(),
          content: content?.trim() || description.trim(),
          image: image?.trim() || undefined,
          categories: categories || ['Yangiliklar'],
-         authorName: authorName?.trim() || (caller as any)?.name || 'Admin',
+         authorName: authorTitle,
       })
+
+      // Persist directly to Prisma / PostgreSQL Database
+      try {
+         // Ensure default author exists in DB
+         const authorId = 'author_admin'
+         await prisma.author.upsert({
+            where: { id: authorId },
+            update: { name: authorTitle },
+            create: {
+               id: authorId,
+               name: authorTitle,
+               email: 'admin@arenda.uz',
+            },
+         }).catch(() => {})
+
+         await prisma.blog.upsert({
+            where: { slug: created.slug },
+            update: {
+               title: created.title,
+               description: created.description,
+               content: created.content,
+               image: created.image,
+               categories: created.categories,
+               keywords: created.keywords || ['arenda', 'yangilik'],
+            },
+            create: {
+               slug: created.slug,
+               title: created.title,
+               description: created.description,
+               content: created.content,
+               image: created.image,
+               categories: created.categories,
+               keywords: created.keywords || ['arenda', 'yangilik'],
+               authorId: authorId,
+            },
+         })
+         console.log(`[News POST] Successfully persisted blog "${created.slug}" to PostgreSQL`)
+      } catch (dbErr) {
+         console.warn('[News POST] Prisma DB sync skipped:', dbErr)
+      }
 
       return NextResponse.json({
          status: 'success',
-         message: 'Yangi maqola / yangilik muvaffaqiyatli chop etildi!',
+         message: 'Yangi maqola / yangilik muvaffaqiyatli saqlandi va chop etildi!',
          news: created,
       })
    } catch (error: any) {
@@ -116,24 +128,66 @@ export async function POST(req: NextRequest) {
    }
 }
 
-// 3. DELETE: Remove news/blog post by slug (Admin only)
-export async function DELETE(req: NextRequest) {
-   try {
-      const caller = await resolveCaller(req)
-      const isAdmin =
-         Boolean(caller && (isUserAdmin(caller as any) || isUserSuperAdmin(caller as any))) ||
-         req.cookies.get('is_admin')?.value === 'true' ||
-         req.cookies.get('is_super_admin')?.value === 'true'
+// 3. PUT: Update existing news/blog post
+export async function PUT(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
 
-      if (!isAdmin) {
+   try {
+
+      const body = await req.json()
+      const { slug, title, description, content, image, categories } = body
+
+      if (!slug) {
          return NextResponse.json(
-            { error: 'Ruxsat berilmagan. Faqat adminlar yangilikni o‘chira oladi.' },
-            { status: 403 }
+            { error: 'Yangilik slugi (slug) ko‘rsatilmadi' },
+            { status: 400 }
          )
       }
 
-      const body = await req.json()
-      const { slug } = body
+      const updates: any = {}
+      if (title) updates.title = String(title).trim()
+      if (description) updates.description = String(description).trim()
+      if (content !== undefined) updates.content = String(content).trim()
+      if (image) updates.image = String(image).trim()
+      if (categories) {
+         updates.categories = Array.isArray(categories) ? categories : [String(categories)]
+      }
+
+      const updated = updateBlog(slug, updates)
+
+      // Persist update to Prisma / PostgreSQL
+      try {
+         await prisma.blog.update({
+            where: { slug },
+            data: updates,
+         })
+      } catch (dbErr) {
+         console.warn('[News PUT] Prisma blog update skipped:', dbErr)
+      }
+
+      return NextResponse.json({
+         status: 'success',
+         message: 'Yangilik muvaffaqiyatli yangilandi',
+         news: updated,
+      })
+   } catch (error: any) {
+      return NextResponse.json(
+         { error: error?.message || 'Yangilikni yangilashda xatolik' },
+         { status: 500 }
+      )
+   }
+}
+
+// 4. DELETE: Remove news/blog post by slug (Admin only)
+export async function DELETE(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
+   try {
+
+      const body = await req.json().catch(() => ({}))
+      const slug = body.slug || new URL(req.url).searchParams.get('slug')
 
       if (!slug) {
          return NextResponse.json(
@@ -142,15 +196,17 @@ export async function DELETE(req: NextRequest) {
          )
       }
 
-      const existing = getBlogBySlug(slug)
-      if (!existing) {
-         return NextResponse.json(
-            { error: 'Ushbu yangilik topilmadi' },
-            { status: 404 }
-         )
-      }
-
       deleteBlog(slug)
+
+      // Delete from Prisma / PostgreSQL
+      try {
+         await prisma.blog.delete({
+            where: { slug },
+         })
+         console.log(`[News DELETE] Successfully deleted blog "${slug}" from PostgreSQL`)
+      } catch (dbErr) {
+         console.warn('[News DELETE] Prisma blog delete skipped:', dbErr)
+      }
 
       return NextResponse.json({
          status: 'success',

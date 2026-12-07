@@ -1,7 +1,9 @@
 import Footer from '@/components/native/Footer'
 import Header from '@/components/native/nav/parent'
 
-export default async function DashboardLayout({
+export const dynamic = 'force-dynamic'
+
+export default function DashboardLayout({
    children,
 }: {
    children: React.ReactNode

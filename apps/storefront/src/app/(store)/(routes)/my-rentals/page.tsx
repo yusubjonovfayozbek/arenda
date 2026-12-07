@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { toast } from 'react-hot-toast'
 import type { RentalRecord } from '@/lib/rentals-store'
+import { formatPrice } from '@/lib/currency'
 
 export default function MyRentalsPage() {
    const { authenticated, userName, userEmail } = useAuthenticated()
@@ -313,10 +314,10 @@ export default function MyRentalsPage() {
                            <div className="w-full md:w-auto flex flex-row md:flex-col justify-between md:items-end border-t md:border-t-0 pt-3 md:pt-0 gap-2 shrink-0">
                               <div className="space-y-0.5 text-left md:text-right text-xs">
                                  <div className="text-muted-foreground text-[11px]">
-                                    Kunlik: ${rental.dailyPrice} • Zalog: ${rental.deposit}
+                                    Kunlik: {formatPrice(rental.dailyPrice)} • Zalog: {formatPrice(rental.deposit)}
                                  </div>
                                  <div className="font-bold text-sm sm:text-base text-primary font-mono">
-                                    Jami: ${rental.totalAmount.toFixed(2)}
+                                    Jami: {formatPrice(rental.totalAmount)}
                                  </div>
                               </div>
 
@@ -325,17 +326,17 @@ export default function MyRentalsPage() {
                                  {rental.isDepositRefunded ? (
                                     <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
                                        <Check className="h-3 w-3" />
-                                       Zalog qaytarildi (${rental.deposit})
+                                       Zalog qaytarildi ({formatPrice(rental.deposit)})
                                     </div>
                                  ) : isReturned ? (
                                     <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1 rounded-full border border-amber-200 dark:border-amber-800">
                                        <Clock className="h-3 w-3" />
-                                       Zalog qaytarilishi kutilmoqda (${rental.deposit})
+                                       Zalog qaytarilishi kutilmoqda ({formatPrice(rental.deposit)})
                                     </div>
                                  ) : (
                                     <div className="inline-flex items-center gap-1 text-[11px] text-muted-foreground bg-muted px-2.5 py-1 rounded-full">
                                        <ShieldCheck className="h-3 w-3 text-emerald-600" />
-                                       Zalog depozitda (${rental.deposit})
+                                       Zalog depozitda ({formatPrice(rental.deposit)})
                                     </div>
                                  )}
                               </div>

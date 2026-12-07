@@ -36,6 +36,7 @@ import { calculateRentalTotals, clearLocalCart } from '@/lib/cart'
 import { useCartContext } from '@/state/Cart'
 import { PaymeCheckoutDialog } from '@/components/composites/payme-checkout-dialog'
 import { useAuthenticated } from '@/hooks/useAuthentication'
+import { formatPrice } from '@/lib/currency'
 
 export function Receipt() {
    const router = useRouter()
@@ -176,7 +177,7 @@ export function Receipt() {
       }
    }
 
-   const formattedUzs = Math.round(totals.grandTotal * 12850).toLocaleString('uz-UZ')
+   const formattedUzs = formatPrice(totals.grandTotal)
 
    return (
       <>
@@ -194,7 +195,7 @@ export function Receipt() {
                   <div className="flex justify-between text-muted-foreground">
                      <span>Arenda summasi:</span>
                      <span className="font-medium text-foreground">
-                        ${totals.rentalCost.toFixed(2)}
+                        {formatPrice(totals.rentalCost)}
                      </span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
@@ -203,7 +204,7 @@ export function Receipt() {
                         Zalog depoziti (qaytariladi):
                      </span>
                      <span className="font-medium text-foreground">
-                        ${totals.depositTotal.toFixed(2)}
+                        {formatPrice(totals.depositTotal)}
                      </span>
                   </div>
                </div>
@@ -214,10 +215,7 @@ export function Receipt() {
                   <span>Jami to‘lanadigan:</span>
                   <div className="text-right">
                      <span className="text-primary text-base block font-mono">
-                        ${totals.grandTotal.toFixed(2)}
-                     </span>
-                     <span className="text-[11px] font-normal text-muted-foreground font-mono">
-                        ≈ {formattedUzs} so‘m
+                        {formatPrice(totals.grandTotal)}
                      </span>
                   </div>
                </div>
@@ -285,7 +283,7 @@ export function Receipt() {
                         <div className="flex justify-between">
                            <span className="text-muted-foreground">To‘langan summa:</span>
                            <span className="font-bold text-emerald-600">
-                              {latestPayment?.paidAmountUzs ? `${latestPayment.paidAmountUzs.toLocaleString('uz-UZ')} so‘m` : `${formattedUzs} so‘m`} (${totals.grandTotal.toFixed(2)})
+                              {formatPrice(latestPayment?.paidAmountUzs || totals.grandTotal)}
                            </span>
                         </div>
                         <div className="flex justify-between">
@@ -456,10 +454,7 @@ export function Receipt() {
                            <span className="text-muted-foreground font-sans font-medium">To‘lanadigan:</span>
                            <div className="text-right">
                               <span className="font-bold text-base text-foreground block">
-                                 {formattedUzs} so‘m
-                              </span>
-                              <span className="text-[10px] text-muted-foreground font-sans">
-                                 (${totals.grandTotal.toFixed(2)})
+                                 {formatPrice(totals.grandTotal)}
                               </span>
                            </div>
                         </div>
@@ -486,7 +481,7 @@ export function Receipt() {
                               ) : (
                                  <>
                                     <CreditCard className="h-4 w-4" />
-                                    To‘lovga o‘tish va rasmiylashtirish ({formattedUzs} so‘m)
+                                    To‘lovga o‘tish va rasmiylashtirish ({formatPrice(totals.grandTotal)})
                                  </>
                               )}
                            </Button>

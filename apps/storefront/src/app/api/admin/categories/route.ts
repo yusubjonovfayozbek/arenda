@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import prisma from '@/lib/prisma'
+import { requireAdmin } from '@/lib/server-auth'
 import {
    getAllCategories,
    createCategory,
@@ -7,7 +9,12 @@ import {
    getAllProducts,
 } from '@/lib/products-store'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const categories = getAllCategories()
       const products = getAllProducts()
@@ -38,6 +45,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const { title, description } = body
@@ -66,6 +76,24 @@ export async function POST(req: NextRequest) {
          description: description ? String(description).trim() : undefined,
       })
 
+      // Persist to Prisma / PostgreSQL
+      try {
+         await prisma.category.upsert({
+            where: { id: newCategory.id },
+            update: {
+               title: newCategory.title,
+               description: newCategory.description,
+            },
+            create: {
+               id: newCategory.id,
+               title: newCategory.title,
+               description: newCategory.description,
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma category sync skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: `"${newCategory.title}" kategoriyasi muvaffaqiyatli saqlandi!`,
@@ -82,6 +110,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const { id, title, description } = body
@@ -105,6 +136,19 @@ export async function PUT(req: NextRequest) {
          )
       }
 
+      // Persist to Prisma / PostgreSQL
+      try {
+         await prisma.category.update({
+            where: { id },
+            data: {
+               ...(title ? { title: String(title).trim() } : {}),
+               ...(description !== undefined ? { description: String(description).trim() } : {}),
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma category update skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: 'Kategoriya muvaffaqiyatli yangilandi',
@@ -121,6 +165,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const { searchParams } = new URL(req.url)
       const id = searchParams.get('id')
@@ -154,6 +201,15 @@ export async function DELETE(req: NextRequest) {
             { status: 'error', message: 'Kategoriya topilmadi yoki o‘chirib bo‘lmadi' },
             { status: 404 }
          )
+      }
+
+      // Delete from Prisma / PostgreSQL
+      try {
+         await prisma.category.delete({
+            where: { id },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma category delete skipped:', dbErr)
       }
 
       return NextResponse.json({

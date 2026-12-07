@@ -28,6 +28,7 @@ export function UserNav() {
    async function onLogout() {
       try {
          await fetch('/api/auth/logout', {
+            method: 'POST',
             cache: 'no-store',
          }).catch(() => {})
 
@@ -38,10 +39,9 @@ export function UserNav() {
             localStorage.removeItem('user_image')
             localStorage.removeItem('user_phone')
             localStorage.removeItem('user_bio')
-            document.cookie =
-               'logged-in=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;'
-            document.cookie =
-               'token=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;'
+            localStorage.removeItem('user_role')
+            localStorage.removeItem('is_admin')
+            localStorage.removeItem('is_super_admin')
             window.dispatchEvent(new Event('auth-change'))
             window.location.assign('/')
          }

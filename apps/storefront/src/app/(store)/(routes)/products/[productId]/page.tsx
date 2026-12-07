@@ -7,28 +7,36 @@ import Link from 'next/link'
 
 import { DataSection } from './components/data'
 
+export const dynamic = 'force-dynamic'
+
 type Props = {
    params: { productId: string }
    searchParams: { [key: string]: string | string[] | undefined }
 }
 
 export async function generateMetadata(
-   { params, searchParams }: Props,
+   { params }: Props,
    parent: ResolvingMetadata
 ): Promise<Metadata> {
-   const product = await prisma.product.findUnique({
-      where: {
-         id: params.productId,
-      },
-   })
+   try {
+      const product = await prisma.product.findUnique({
+         where: {
+            id: params.productId,
+         },
+      })
 
-   return {
-      title: product.title,
-      description: product.description,
-      keywords: product.keywords,
-      openGraph: {
-         images: product.images,
-      },
+      return {
+         title: product?.title ? `${product.title} | Arenda` : 'Mahsulot | Arenda',
+         description: product?.description || 'Arenda platformasi mahsuloti',
+         keywords: product?.keywords || [],
+         openGraph: {
+            images: product?.images || [],
+         },
+      }
+   } catch {
+      return {
+         title: 'Mahsulot | Arenda',
+      }
    }
 }
 
@@ -37,17 +45,22 @@ export default async function Product({
 }: {
    params: { productId: string }
 }) {
-   const product = await prisma.product.findUnique({
-      where: {
-         id: params.productId,
-      },
-      include: {
-         brand: true,
-         categories: true,
-      },
-   })
+   let product = null
+   try {
+      product = await prisma.product.findUnique({
+         where: {
+            id: params.productId,
+         },
+         include: {
+            brand: true,
+            categories: true,
+         },
+      })
+   } catch {
+      product = null
+   }
 
-   if (isVariableValid(product)) {
+   if (product && isVariableValid(product)) {
       return (
          <>
             <Breadcrumbs product={product} />
@@ -58,6 +71,21 @@ export default async function Product({
          </>
       )
    }
+
+   return (
+      <div className="py-20 text-center space-y-4">
+         <h2 className="text-2xl font-bold">Mahsulot topilmadi</h2>
+         <p className="text-muted-foreground text-sm">
+            Qidirilayotgan mahsulot mavjud emas yoki o‘chirilgan bo‘lishi mumkin.
+         </p>
+         <Link
+            href="/catalog"
+            className="inline-block px-4 py-2 bg-[#E3B04B] text-black font-semibold text-sm rounded-lg"
+         >
+            Katalogga qaytish
+         </Link>
+      </div>
+   )
 }
 
 const ImageColumn = ({ product }) => {

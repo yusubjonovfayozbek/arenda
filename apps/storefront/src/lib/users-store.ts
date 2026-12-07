@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
+import { safeReadJson, safeWriteJson } from './data-dir'
 
 export interface UserRecord {
    id: string
@@ -27,33 +28,128 @@ export interface OtpRecord {
    verified: boolean
 }
 
-// Password hashing utilities using Node.js crypto
+interface AdminAuthState {
+   passwordHash: string
+   salt: string
+   algorithm: 'scrypt'
+   claimedAt: string
+}
+
+// Password hashing utilities using Node.js crypto (scrypt)
 export function hashPassword(password: string, salt?: string): { hash: string; salt: string } {
    const userSalt = salt || crypto.randomBytes(16).toString('hex')
-   const hash = crypto
-      .pbkdf2Sync(password, userSalt, 1000, 64, 'sha512')
+   const hash = crypto.scryptSync(password, userSalt, 64).toString('hex')
+   return { hash: `scrypt:${hash}`, salt: userSalt }
+}
+
+function timingSafeHexEqual(a: string, b: string): boolean {
+   const bufA = Buffer.from(a, 'utf8')
+   const bufB = Buffer.from(b, 'utf8')
+   if (bufA.length !== bufB.length) return false
+   return crypto.timingSafeEqual(bufA, bufB)
+}
+
+function verifyHashMatch(password: string, storedHash: string, salt: string): boolean {
+   if (!storedHash || !salt) return false
+   if (storedHash.startsWith('scrypt:')) {
+      const expected = storedHash.slice('scrypt:'.length)
+      const derived = crypto.scryptSync(password, salt, 64).toString('hex')
+      return timingSafeHexEqual(derived, expected)
+   }
+   // Backward-compatible verification for existing legacy pbkdf2 user records on disk
+   const legacyDerived = crypto
+      .pbkdf2Sync(password, salt, 1000, 64, 'sha512')
       .toString('hex')
-   return { hash, salt: userSalt }
+   return timingSafeHexEqual(legacyDerived, storedHash)
+}
+
+export function usesEnvAdminPassword(): boolean {
+   return Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.trim().length > 0)
+}
+
+function loadClaimedAdminAuth(): AdminAuthState | null {
+   try {
+      const parsed = safeReadJson<AdminAuthState | null>('admin-auth.json', null)
+      if (parsed && parsed.passwordHash && parsed.salt) {
+         return parsed
+      }
+   } catch {
+      // Not claimed yet
+   }
+   return null
+}
+
+export function isAdminPasswordConfigured(): boolean {
+   if (usesEnvAdminPassword()) return true
+   return Boolean(loadClaimedAdminAuth())
+}
+
+export function claimAdminPassword(password: string): { success: boolean; message: string } {
+   if (usesEnvAdminPassword()) {
+      return {
+         success: false,
+         message: 'Administrator paroli server muhit o‘zgaruvchisi (ADMIN_PASSWORD) orqali sozlangan.',
+      }
+   }
+   if (loadClaimedAdminAuth()) {
+      return {
+         success: false,
+         message: 'Administrator paroli allaqachon o‘rnatilgan. Kirish formasidan foydalaning.',
+      }
+   }
+
+   const cleanPassword = String(password || '').trim()
+   if (cleanPassword.length < 8) {
+      return {
+         success: false,
+         message: 'Parol kamida 8 ta belgidan iborat bo‘lishi kerak.',
+      }
+   }
+
+   const { hash, salt } = hashPassword(cleanPassword)
+   const state: AdminAuthState = {
+      passwordHash: hash,
+      salt,
+      algorithm: 'scrypt',
+      claimedAt: new Date().toISOString(),
+   }
+   safeWriteJson('admin-auth.json', state)
+
+   // Also sync super admin record in users store
+   const users = getAllUsers()
+   const adminIdx = users.findIndex(
+      (u) => u.login === 'admin' || u.role === 'SUPER_ADMIN' || u.email === 'admin@arenda.uz'
+   )
+   if (adminIdx >= 0) {
+      users[adminIdx].passwordHash = hash
+      users[adminIdx].salt = salt
+      users[adminIdx].updatedAt = new Date().toISOString()
+      saveUsersToDisk()
+   }
+
+   return { success: true, message: 'Bosh administrator paroli muvaffaqiyatli o‘rnatildi!' }
 }
 
 export function verifyPassword(password: string, user: UserRecord): boolean {
-   // Super Admin password check: 20122012FF
-   if (
-      (user.login === 'admin' || user.role === 'SUPER_ADMIN' || user.email === 'admin@arenda.uz') &&
-      password === '20122012FF'
-   ) {
-      return true
+   const isAdminAccount =
+      user.login === 'admin' || user.role === 'SUPER_ADMIN' || user.email === 'admin@arenda.uz'
+
+   if (isAdminAccount) {
+      const envPassword = process.env.ADMIN_PASSWORD?.trim()
+      if (envPassword) {
+         return timingSafeHexEqual(password, envPassword)
+      }
+      const claimed = loadClaimedAdminAuth()
+      if (claimed) {
+         return verifyHashMatch(password, claimed.passwordHash, claimed.salt)
+      }
+      return false
    }
-   if (!user.passwordHash || !user.salt) return false
-   const { hash } = hashPassword(password, user.salt)
-   return hash === user.passwordHash
+
+   return verifyHashMatch(password, user.passwordHash, user.salt)
 }
 
-// Super Admin password: 20122012FF (Requested by user)
-const defaultSuperAdminPassword = hashPassword('20122012FF')
-const defaultUserPassword = hashPassword('password123')
-
-// Initial seed users
+// Initial seed users (no hardcoded usable admin or demo passwords)
 const initialUsers: UserRecord[] = [
    {
       id: 'user_super_admin',
@@ -62,8 +158,8 @@ const initialUsers: UserRecord[] = [
       email: 'admin@arenda.uz',
       phone: '+998 90 000 00 01',
       role: 'SUPER_ADMIN',
-      passwordHash: defaultSuperAdminPassword.hash,
-      salt: defaultSuperAdminPassword.salt,
+      passwordHash: '',
+      salt: '',
       isEmailVerified: true,
       isPhoneVerified: true,
       createdAt: new Date('2024-01-01').toISOString(),
@@ -75,8 +171,8 @@ const initialUsers: UserRecord[] = [
       email: 'yusubjonovfayozbek1@gmail.com',
       phone: '+998 90 123 45 67',
       role: 'USER',
-      passwordHash: defaultUserPassword.hash,
-      salt: defaultUserPassword.salt,
+      passwordHash: '',
+      salt: '',
       isEmailVerified: true,
       isPhoneVerified: true,
       birthday: '1998-08-20',
@@ -91,8 +187,8 @@ const initialUsers: UserRecord[] = [
       email: 'fayozchekyusubhonov@gmail.com',
       phone: '+998 90 123 45 67',
       role: 'USER',
-      passwordHash: defaultUserPassword.hash,
-      salt: defaultUserPassword.salt,
+      passwordHash: '',
+      salt: '',
       isEmailVerified: true,
       isPhoneVerified: true,
       birthday: '1998-08-20',
@@ -103,29 +199,11 @@ const initialUsers: UserRecord[] = [
    },
 ]
 
-function getUsersDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'users.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'users.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
-
 function loadUsersFromDisk(): UserRecord[] | null {
    try {
-      const p = getUsersDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<UserRecord[]>('users.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed
       }
    } catch (err) {
       console.warn('[UsersStore] Failed to load users from disk:', err)
@@ -135,11 +213,7 @@ function loadUsersFromDisk(): UserRecord[] | null {
 
 export function saveUsersToDisk(): void {
    try {
-      const p = getUsersDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(global.__storefrontUsers || [], null, 2), 'utf8')
+      safeWriteJson('users.json', global.__storefrontUsers || [])
    } catch (err) {
       console.warn('[UsersStore] Failed to save users to disk:', err)
    }
@@ -155,14 +229,20 @@ declare global {
 
 if (!global.__storefrontUsers) {
    const diskUsers = loadUsersFromDisk()
-   global.__storefrontUsers = diskUsers && diskUsers.length > 0 ? diskUsers : initialUsers
+   if (diskUsers && diskUsers.length > 0) {
+      const userMap = new Map<string, UserRecord>()
+      initialUsers.forEach((u) => userMap.set(u.id, u))
+      diskUsers.forEach((u) => userMap.set(u.id, u))
+      global.__storefrontUsers = Array.from(userMap.values())
+   } else {
+      global.__storefrontUsers = [...initialUsers]
+   }
+   saveUsersToDisk()
 } else {
    const adminIdx = global.__storefrontUsers.findIndex(
       (u) => u.login === 'admin' || u.role === 'SUPER_ADMIN' || u.email === 'admin@arenda.uz'
    )
    if (adminIdx >= 0) {
-      global.__storefrontUsers[adminIdx].passwordHash = defaultSuperAdminPassword.hash
-      global.__storefrontUsers[adminIdx].salt = defaultSuperAdminPassword.salt
       global.__storefrontUsers[adminIdx].login = 'admin'
       global.__storefrontUsers[adminIdx].role = 'SUPER_ADMIN'
    } else {
@@ -255,12 +335,16 @@ export function verifyUserOtp(target: string, enteredCode: string): boolean {
    const key = target.toLowerCase().trim()
    const record = global.__storefrontOtps!.get(key)
    if (!record) {
-      // Allow demo bypass code '12345'
-      return enteredCode === '12345'
+      return false
    }
 
-   const isValid =
-      record.code === enteredCode.trim() || enteredCode.trim() === '12345'
+   // Check expiration (10 minutes)
+   if (record.expiresAt && Date.now() > record.expiresAt) {
+      global.__storefrontOtps!.delete(key)
+      return false
+   }
+
+   const isValid = record.code === enteredCode.trim()
 
    if (isValid) {
       record.verified = true
@@ -350,36 +434,18 @@ declare global {
    var __allowedAdminEmails: Set<string> | undefined
 }
 
-function getAdminEmailsDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'admin-emails.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'admin-emails.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
-
 export function getAllowedAdminEmails(): string[] {
    if (!global.__allowedAdminEmails) {
       global.__allowedAdminEmails = new Set<string>()
       global.__allowedAdminEmails.add('admin@arenda.uz')
 
       try {
-         const filePath = getAdminEmailsDataPath()
-         if (fs.existsSync(filePath)) {
-            const raw = fs.readFileSync(filePath, 'utf8')
-            const parsed = JSON.parse(raw)
-            if (Array.isArray(parsed)) {
-               parsed.forEach((e) => {
-                  const n = normalizeEmail(e)
-                  if (n) global.__allowedAdminEmails!.add(n)
-               })
-            }
+         const parsed = safeReadJson<string[]>('admin-emails.json', [])
+         if (Array.isArray(parsed)) {
+            parsed.forEach((e) => {
+               const n = normalizeEmail(e)
+               if (n) global.__allowedAdminEmails!.add(n)
+            })
          }
       } catch (err) {
          console.warn('[AdminEmails] Failed to read from disk:', err)
@@ -398,8 +464,7 @@ export function saveAllowedAdminEmails(emails: string[]): void {
    global.__allowedAdminEmails = set
 
    try {
-      const filePath = getAdminEmailsDataPath()
-      fs.writeFileSync(filePath, JSON.stringify(Array.from(set), null, 2), 'utf8')
+      safeWriteJson('admin-emails.json', Array.from(set))
    } catch (err) {
       console.warn('[AdminEmails] Failed to write to disk:', err)
    }

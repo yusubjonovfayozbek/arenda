@@ -11,6 +11,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { removeRentalFromLocalCart } from '@/lib/cart'
 import { useCartContext } from '@/state/Cart'
 
+import { formatPrice } from '@/lib/currency'
+
 export const Item = ({ cartItem, index }: { cartItem: any; index: number }) => {
    const { dispatchCart } = useCartContext()
 
@@ -84,14 +86,14 @@ export const Item = ({ cartItem, index }: { cartItem: any; index: number }) => {
                   {/* Financial Breakdown */}
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-xs text-muted-foreground">
                      <div>
-                        Kunlik narx: <span className="font-semibold text-foreground">${dailyPrice.toFixed(2)}</span>
+                        Kunlik narx: <span className="font-semibold text-foreground">{formatPrice(dailyPrice)}</span>
                      </div>
                      <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                         <ShieldCheck className="h-3.5 w-3.5" />
-                        Zalog: <span className="font-semibold">${deposit.toFixed(2)}</span>
+                        Zalog: <span className="font-semibold">{formatPrice(deposit)}</span>
                      </div>
                      <div className="ml-auto font-bold text-sm text-foreground">
-                        Jami: <span className="text-primary">${totalAmount.toFixed(2)}</span>
+                        Jami: <span className="text-primary">{formatPrice(totalAmount)}</span>
                      </div>
                   </div>
                </div>

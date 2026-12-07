@@ -3,10 +3,17 @@ const { fontFamily } = require('tailwindcss/defaultTheme')
 /** @type {import('tailwindcss').Config} */
 module.exports = {
    darkMode: ['class'],
-   content: ['src/**/*.{ts,tsx}'],
+   content: [
+      './src/**/*.{ts,tsx,js,jsx,mdx}',
+      './src/pages/**/*.{ts,tsx,js,jsx,mdx}',
+      './src/components/**/*.{ts,tsx,js,jsx,mdx}',
+      './src/app/**/*.{ts,tsx,js,jsx,mdx}',
+      './apps/storefront/src/**/*.{ts,tsx,js,jsx,mdx}',
+      'apps/storefront/src/**/*.{ts,tsx,js,jsx,mdx}',
+   ],
    theme: {
    	container: {
-   		center: 'true',
+   		center: true,
    		padding: '2rem',
    		screens: {
    			'2xl': '1400px'
@@ -56,7 +63,7 @@ module.exports = {
    			}
    		},
    		borderRadius: {
-   			xl: '`calc(var(--radius) + 4px)`',
+   			xl: 'calc(var(--radius) + 4px)',
    			lg: 'var(--radius)',
    			md: 'calc(var(--radius) - 2px)',
    			sm: 'calc(var(--radius) - 4px)'

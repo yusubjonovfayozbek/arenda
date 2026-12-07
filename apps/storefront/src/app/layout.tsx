@@ -7,6 +7,10 @@ import './globals.css'
 
 const inter = Inter({ subsets: ['latin'] })
 
+export const dynamic = 'force-dynamic'
+export const dynamicParams = true
+export const revalidate = 0
+
 export const metadata = {
    title: 'Arenda Platformasi',
    description:
@@ -17,15 +21,20 @@ export const metadata = {
    publisher: 'Arenda',
 }
 
-export default async function RootLayout({
+export default function RootLayout({
    children,
 }: {
    children: React.ReactNode
 }) {
    return (
       <html lang="uz" suppressHydrationWarning>
-         <body className={inter.className}>
-            <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+         <body className={inter.className} suppressHydrationWarning>
+            <ThemeProvider
+               attribute="class"
+               defaultTheme="light"
+               enableSystem={false}
+               disableTransitionOnChange
+            >
                <ToastProvider />
                <ModalProvider />
                {children}

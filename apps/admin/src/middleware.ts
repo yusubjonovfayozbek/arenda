@@ -3,10 +3,7 @@ import { getErrorResponse } from '@/lib/utils'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function middleware(req: NextRequest) {
-   if (
-      req.nextUrl.pathname.startsWith('/api/auth') ||
-      req.nextUrl.pathname.startsWith('/api/rentals')
-   ) {
+   if (req.nextUrl.pathname.startsWith('/api/auth')) {
       return NextResponse.next()
    }
 
@@ -24,11 +21,6 @@ export async function middleware(req: NextRequest) {
       }
 
       return token
-   }
-
-   if (!process.env.JWT_SECRET_KEY) {
-      console.error('JWT secret key is missing')
-      return getErrorResponse(500, 'Internal Server Error')
    }
 
    const token = getToken()

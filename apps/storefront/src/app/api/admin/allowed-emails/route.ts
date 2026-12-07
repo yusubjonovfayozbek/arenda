@@ -1,63 +1,44 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { verifyJWT } from '@/lib/jwt'
+import { requireAdmin, requireSuperAdmin } from '@/lib/server-auth'
 import {
-   findUserById,
-   findUserByLogin,
-   isUserAdmin,
    isUserSuperAdmin,
    getAllowedAdminEmails,
    addAllowedAdminEmail,
    removeAllowedAdminEmail,
    normalizeEmail,
 } from '@/lib/users-store'
+import prisma from '@/lib/prisma'
 
-async function resolveCaller(req: NextRequest) {
-   let token = req.cookies.get('token')?.value
-   if (!token && req.headers.get('Authorization')?.startsWith('Bearer ')) {
-      token = req.headers.get('Authorization')?.substring(7)
-   }
+export const dynamic = 'force-dynamic'
 
-   if (token) {
-      try {
-         const { sub } = await verifyJWT<{ sub: string }>(token)
-         if (sub) {
-            const user = findUserById(sub)
-            if (user) return user
-         }
-      } catch {
-         // Invalid or expired token
-      }
-   }
-
-   // Check super admin header or cookie
-   const isSuperCookie = req.cookies.get('is_super_admin')?.value === 'true'
-   if (isSuperCookie) {
-      return findUserByLogin('admin')
-   }
-
-   return null
-}
-
-// 1. GET: Get list of all allowed admin emails
+// 1. GET: Get list of all allowed admin emails (Admin or Super Admin)
 export async function GET(req: NextRequest) {
+   const { user: caller, errorResponse } = await requireAdmin(req)
+   if (errorResponse || !caller) return errorResponse!
+
    try {
-      const caller = await resolveCaller(req)
-      const isSuper = caller ? isUserSuperAdmin(caller) : req.cookies.get('is_super_admin')?.value === 'true'
-      const isAdmin = caller ? isUserAdmin(caller) : req.cookies.get('is_admin')?.value === 'true'
-
-      if (!isAdmin && !isSuper) {
-         return NextResponse.json(
-            { error: 'Ruxsat berilmagan. Ushbu ma’lumot faqat adminlar uchun.' },
-            { status: 403 }
-         )
-      }
-
+      const isSuper = isUserSuperAdmin(caller)
       const emails = getAllowedAdminEmails()
+
+      try {
+         const dbAdmins = await prisma.user.findMany({
+            where: { role: 'ADMIN' },
+            select: { email: true },
+         })
+         if (Array.isArray(dbAdmins)) {
+            for (const admin of dbAdmins) {
+               if (admin.email && !emails.includes(admin.email.toLowerCase())) {
+                  emails.push(admin.email.toLowerCase())
+               }
+            }
+         }
+      } catch {}
+
       return NextResponse.json({
          status: 'success',
          emails,
          isSuperAdmin: isSuper,
-         callerEmail: caller?.email || (isSuper ? 'admin@arenda.uz' : ''),
+         callerEmail: caller.email || '',
       })
    } catch (error: any) {
       console.error('[ALLOWED_EMAILS_GET_ERROR]', error)
@@ -70,21 +51,10 @@ export async function GET(req: NextRequest) {
 
 // 2. POST: Add a new admin email (STRICTLY RESTRICTED TO SUPER ADMIN ONLY)
 export async function POST(req: NextRequest) {
+   const { errorResponse } = await requireSuperAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
-      const caller = await resolveCaller(req)
-      const isSuper = caller ? isUserSuperAdmin(caller) : req.cookies.get('is_super_admin')?.value === 'true'
-      const isAdmin = caller ? isUserAdmin(caller) : req.cookies.get('is_admin')?.value === 'true'
-
-      if (!isSuper && !isAdmin) {
-         return NextResponse.json(
-            {
-               error: 'Taqiqlangan: Faqat Administrator yangi admin emaillarini kirita oladi.',
-               code: 'ADMIN_REQUIRED',
-            },
-            { status: 403 }
-         )
-      }
-
       const { email } = await req.json().catch(() => ({}))
       const targetEmail = normalizeEmail(email)
 
@@ -96,6 +66,16 @@ export async function POST(req: NextRequest) {
       }
 
       const result = addAllowedAdminEmail(targetEmail)
+
+      try {
+         await prisma.user.updateMany({
+            where: { email: targetEmail },
+            data: { role: 'ADMIN' },
+         })
+      } catch (dbErr) {
+         console.warn('[AdminEmails POST] Prisma role update skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: result.message,
@@ -113,21 +93,10 @@ export async function POST(req: NextRequest) {
 
 // 3. DELETE: Remove an admin email (STRICTLY RESTRICTED TO SUPER ADMIN ONLY)
 export async function DELETE(req: NextRequest) {
+   const { errorResponse } = await requireSuperAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
-      const caller = await resolveCaller(req)
-      const isSuper = caller ? isUserSuperAdmin(caller) : req.cookies.get('is_super_admin')?.value === 'true'
-      const isAdmin = caller ? isUserAdmin(caller) : req.cookies.get('is_admin')?.value === 'true'
-
-      if (!isSuper && !isAdmin) {
-         return NextResponse.json(
-            {
-               error: 'Taqiqlangan: Faqat Administrator adminlik huquqini bekor qila oladi.',
-               code: 'ADMIN_REQUIRED',
-            },
-            { status: 403 }
-         )
-      }
-
       const { email } = await req.json().catch(() => ({}))
       const targetEmail = normalizeEmail(email)
 
@@ -146,6 +115,16 @@ export async function DELETE(req: NextRequest) {
       }
 
       const result = removeAllowedAdminEmail(targetEmail)
+
+      try {
+         await prisma.user.updateMany({
+            where: { email: targetEmail },
+            data: { role: 'USER' },
+         })
+      } catch (dbErr) {
+         console.warn('[AdminEmails DELETE] Prisma role update skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: result.message,

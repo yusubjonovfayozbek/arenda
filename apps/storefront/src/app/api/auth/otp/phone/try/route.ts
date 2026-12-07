@@ -23,8 +23,8 @@ export async function POST(req: NextRequest) {
          }
       }
 
-      // Generate a real 5-digit random OTP
-      const OTP = Math.floor(10000 + Math.random() * 90000).toString()
+      // Generate a real 6-digit random OTP
+      const OTP = Math.floor(100000 + Math.random() * 900000).toString()
 
       // Save OTP to in-memory store
       saveUserOtp(normalizedPhone, OTP)

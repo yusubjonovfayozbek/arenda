@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { UserCombobox } from '../components/switcher'
 import type { OrderColumn } from './components/table'
 import { OrdersTable } from './components/table'
+import { formatPrice } from '@/lib/currency'
 
 export default function UserPage() {
    const { authenticated } = useAuthenticated()
@@ -62,7 +63,7 @@ function OrderSection({ orders }) {
       id: order.id,
       number: `Order #${order.number}`,
       date: order.createdAt.toString(),
-      payable: '$' + order.payable.toString(),
+      payable: formatPrice(order.payable),
       isPaid: order.isPaid,
    }))
 

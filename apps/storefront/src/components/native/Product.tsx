@@ -27,12 +27,14 @@ export const ProductGrid = ({
 export const ProductSkeletonGrid = () => {
    return (
       <div className="mb-6 grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
-         {[...Array(8)].map(() => (
-            <ProductSkeleton key={Math.random()} />
+         {[...Array(8)].map((_, index) => (
+            <ProductSkeleton key={`product-skeleton-${index}`} />
          ))}
       </div>
    )
 }
+
+import { formatPrice } from '@/lib/currency'
 
 export const Product = ({ product }: { product: ProductWithIncludes }) => {
    function Price() {
@@ -42,11 +44,11 @@ export const Product = ({ product }: { product: ProductWithIncludes }) => {
          return (
             <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center">
                <Badge className="flex gap-1 text-[10px] sm:text-xs px-1.5 py-0.5" variant="destructive">
-                  <span className="line-through">${product?.price}</span>
+                  <span className="line-through">{formatPrice(product?.price)}</span>
                   <span>-%{percentage.toFixed(0)}</span>
                </Badge>
                <h2 className="font-bold text-xs sm:text-sm text-foreground">
-                  ${price.toFixed(2)}<span className="text-[10px] sm:text-xs font-normal text-muted-foreground">/kun</span>
+                  {formatPrice(price)}<span className="text-[10px] sm:text-xs font-normal text-muted-foreground">/kun</span>
                </h2>
             </div>
          )
@@ -54,7 +56,7 @@ export const Product = ({ product }: { product: ProductWithIncludes }) => {
 
       return (
          <h2 className="font-bold text-xs sm:text-sm text-foreground">
-            ${product?.price}<span className="text-[10px] sm:text-xs font-normal text-muted-foreground">/kun</span>
+            {formatPrice(product?.price)}<span className="text-[10px] sm:text-xs font-normal text-muted-foreground">/kun</span>
          </h2>
       )
    }

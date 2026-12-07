@@ -1,6 +1,8 @@
 import prisma from '@/lib/prisma'
 import { NextRequest, NextResponse } from 'next/server'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: Request) {
    try {
       const products = await prisma.product.findMany({
@@ -41,6 +43,26 @@ export async function POST(req: NextRequest) {
 
       const calculatedDeposit = Number(deposit) || Number(price) * 0.5
 
+      let resolvedBrandId = brandId
+      if (!resolvedBrandId) {
+         try {
+            const firstBrand = await prisma.brand.findFirst()
+            resolvedBrandId = firstBrand?.id
+            if (!resolvedBrandId) {
+               const created = await prisma.brand.create({
+                  data: {
+                     id: 'brand_general',
+                     title: 'Arenda',
+                     description: 'Arenda mahsulotlari brendi',
+                  },
+               })
+               resolvedBrandId = created.id
+            }
+         } catch {
+            resolvedBrandId = 'brand_bkid'
+         }
+      }
+
       const product = await prisma.product.create({
          data: {
             title: String(title).trim(),
@@ -55,7 +77,7 @@ export async function POST(req: NextRequest) {
             images: Array.isArray(images) && images.length > 0 ? images : [
                'https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f?w=800&auto=format&fit=crop&q=80',
             ],
-            brandId: brandId || undefined,
+            brandId: resolvedBrandId,
             isFeatured: Boolean(isFeatured),
             isAvailable: true,
             isPhysical: true,

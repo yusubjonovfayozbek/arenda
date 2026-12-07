@@ -70,10 +70,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[0],
       categories: [defaultCategories[6]],
       keywords: ['pipe', 'brushed', 'wood'],
-      price: 69.99,
-      discount: 5.0,
-      deposit: 35.0,
-      metadata: { deposit: 35.0 },
+      price: 85000,
+      discount: 5000,
+      deposit: 45000,
+      metadata: { deposit: 45000 },
       stock: 12,
       isPhysical: true,
       isAvailable: true,
@@ -91,10 +91,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[1],
       categories: [defaultCategories[0]],
       keywords: ['speaker', 'audio', 'bluetooth'],
-      price: 249.99,
-      discount: 20.0,
-      deposit: 125.0,
-      metadata: { deposit: 125.0 },
+      price: 250000,
+      discount: 30000,
+      deposit: 120000,
+      metadata: { deposit: 120000 },
       stock: 8,
       isPhysical: true,
       isAvailable: true,
@@ -112,10 +112,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[2],
       categories: [defaultCategories[0]],
       keywords: ['turntable', 'vinyl', 'analog'],
-      price: 199.99,
-      discount: 15.0,
-      deposit: 100.0,
-      metadata: { deposit: 100.0 },
+      price: 200000,
+      discount: 20000,
+      deposit: 100000,
+      metadata: { deposit: 100000 },
       stock: 5,
       isPhysical: true,
       isAvailable: true,
@@ -133,10 +133,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[3],
       categories: [defaultCategories[1]],
       keywords: ['sneakers', 'shoes', 'footwear'],
-      price: 120.0,
-      discount: 10.0,
-      deposit: 60.0,
-      metadata: { deposit: 60.0 },
+      price: 120000,
+      discount: 15000,
+      deposit: 60000,
+      metadata: { deposit: 60000 },
       stock: 15,
       isPhysical: true,
       isAvailable: true,
@@ -154,10 +154,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[4],
       categories: [defaultCategories[6]],
       keywords: ['watch', 'horology', 'minimal'],
-      price: 185.0,
+      price: 180000,
       discount: 0,
-      deposit: 90.0,
-      metadata: { deposit: 90.0 },
+      deposit: 90000,
+      metadata: { deposit: 90000 },
       stock: 10,
       isPhysical: true,
       isAvailable: true,
@@ -175,10 +175,10 @@ export const initialProducts: ProductItem[] = [
       brand: defaultBrands[5],
       categories: [defaultCategories[0]],
       keywords: ['scanner', 'desktop', 'minimal'],
-      price: 89.99,
+      price: 90000,
       discount: 0,
-      deposit: 45.0,
-      metadata: { deposit: 45.0 },
+      deposit: 45000,
+      metadata: { deposit: 45000 },
       stock: 7,
       isPhysical: true,
       isAvailable: true,
@@ -191,57 +191,31 @@ export const initialProducts: ProductItem[] = [
    },
 ]
 
-function getProductsDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'products.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'products.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
-
-function getCategoriesDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'categories.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'categories.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
-
-function getBrandsDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'brands.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'brands.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
+import { getDataFilePath, safeReadJson, safeWriteJson } from './data-dir'
 
 function loadProductsFromDisk(): ProductItem[] | null {
    try {
-      const p = getProductsDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<ProductItem[]>('products.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed.map((item: any) => {
+            const price = Number(item.price) || 150000
+            const normPrice = price > 0 && price < 1000 ? Math.round(price * 1000) : Math.round(price)
+            const dep = Number(item.deposit) || Math.round(normPrice * 0.5)
+            const normDeposit = dep > 0 && dep < 1000 ? Math.round(dep * 1000) : Math.round(dep)
+            const disc = Number(item.discount) || 0
+            const normDiscount = disc > 0 && disc < 1000 ? Math.round(disc * 1000) : Math.round(disc)
+
+            return {
+               ...item,
+               price: normPrice,
+               deposit: normDeposit,
+               discount: normDiscount,
+               metadata: {
+                  ...item.metadata,
+                  deposit: normDeposit,
+               },
+            }
+         })
       }
    } catch (err) {
       console.warn('[ProductsStore] Failed to load from disk:', err)
@@ -251,13 +225,9 @@ function loadProductsFromDisk(): ProductItem[] | null {
 
 function loadCategoriesFromDisk(): ProductCategory[] | null {
    try {
-      const p = getCategoriesDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<ProductCategory[]>('categories.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed
       }
    } catch (err) {
       console.warn('[ProductsStore] Failed to load categories from disk:', err)
@@ -267,13 +237,9 @@ function loadCategoriesFromDisk(): ProductCategory[] | null {
 
 function loadBrandsFromDisk(): ProductBrand[] | null {
    try {
-      const p = getBrandsDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<ProductBrand[]>('brands.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed
       }
    } catch (err) {
       console.warn('[ProductsStore] Failed to load brands from disk:', err)
@@ -283,11 +249,7 @@ function loadBrandsFromDisk(): ProductBrand[] | null {
 
 export function saveProductsToDisk(): void {
    try {
-      const p = getProductsDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(getStorefrontProducts(), null, 2), 'utf8')
+      safeWriteJson('products.json', getStorefrontProducts())
    } catch (err) {
       console.warn('[ProductsStore] Failed to write products to disk:', err)
    }
@@ -295,11 +257,7 @@ export function saveProductsToDisk(): void {
 
 export function saveCategoriesToDisk(): void {
    try {
-      const p = getCategoriesDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(getAllCategories(), null, 2), 'utf8')
+      safeWriteJson('categories.json', getAllCategories())
    } catch (err) {
       console.warn('[ProductsStore] Failed to write categories to disk:', err)
    }
@@ -307,11 +265,7 @@ export function saveCategoriesToDisk(): void {
 
 export function saveBrandsToDisk(): void {
    try {
-      const p = getBrandsDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(getAllBrands(), null, 2), 'utf8')
+      safeWriteJson('brands.json', getAllBrands())
    } catch (err) {
       console.warn('[ProductsStore] Failed to write brands to disk:', err)
    }
@@ -329,7 +283,14 @@ declare global {
 export function getAllCategories(): ProductCategory[] {
    if (!global.__storefrontCategoriesList) {
       const fromDisk = loadCategoriesFromDisk()
-      global.__storefrontCategoriesList = fromDisk && fromDisk.length > 0 ? fromDisk : [...defaultCategories]
+      if (fromDisk && fromDisk.length > 0) {
+         const catMap = new Map<string, ProductCategory>()
+         defaultCategories.forEach((c) => catMap.set(c.id, c))
+         fromDisk.forEach((c) => catMap.set(c.id, c))
+         global.__storefrontCategoriesList = Array.from(catMap.values())
+      } else {
+         global.__storefrontCategoriesList = [...defaultCategories]
+      }
       saveCategoriesToDisk()
    }
    return global.__storefrontCategoriesList
@@ -338,7 +299,14 @@ export function getAllCategories(): ProductCategory[] {
 export function getAllBrands(): ProductBrand[] {
    if (!global.__storefrontBrandsList) {
       const fromDisk = loadBrandsFromDisk()
-      global.__storefrontBrandsList = fromDisk && fromDisk.length > 0 ? fromDisk : [...defaultBrands]
+      if (fromDisk && fromDisk.length > 0) {
+         const brandMap = new Map<string, ProductBrand>()
+         defaultBrands.forEach((b) => brandMap.set(b.id, b))
+         fromDisk.forEach((b) => brandMap.set(b.id, b))
+         global.__storefrontBrandsList = Array.from(brandMap.values())
+      } else {
+         global.__storefrontBrandsList = [...defaultBrands]
+      }
       saveBrandsToDisk()
    }
    return global.__storefrontBrandsList
@@ -455,7 +423,14 @@ export function deleteBrand(id: string): boolean {
 export function getStorefrontProducts(): ProductItem[] {
    if (!global.__storefrontProductsList) {
       const fromDisk = loadProductsFromDisk()
-      global.__storefrontProductsList = fromDisk && fromDisk.length > 0 ? fromDisk : [...initialProducts]
+      if (fromDisk && fromDisk.length > 0) {
+         const productMap = new Map<string, ProductItem>()
+         initialProducts.forEach((p) => productMap.set(p.id, p))
+         fromDisk.forEach((p) => productMap.set(p.id, p))
+         global.__storefrontProductsList = Array.from(productMap.values())
+      } else {
+         global.__storefrontProductsList = [...initialProducts]
+      }
       saveProductsToDisk()
    }
    return global.__storefrontProductsList
@@ -488,9 +463,9 @@ export function createProduct(data: {
    const allCategories = getAllCategories()
 
    const cleanTitle = String(data.title || '').trim() || 'Yangi mahsulot'
-   const numPrice = Number(data.price) || 50
+   const numPrice = Number(data.price) || 150000
    const numDiscount = Number(data.discount) || 0
-   const numDeposit = Number(data.deposit) || Math.max(20, Math.round(numPrice * 0.5))
+   const numDeposit = Number(data.deposit) || Math.max(20000, Math.round(numPrice * 0.5))
    const numStock = Number(data.stock) || 1
 
    // Resolve Brand

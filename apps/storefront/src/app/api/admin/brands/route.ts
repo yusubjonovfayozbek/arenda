@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import prisma from '@/lib/prisma'
+import { requireAdmin } from '@/lib/server-auth'
 import {
    getAllBrands,
    createBrand,
@@ -7,7 +9,12 @@ import {
    getAllProducts,
 } from '@/lib/products-store'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const brands = getAllBrands()
       const products = getAllProducts()
@@ -38,6 +45,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const { title, description, logo } = body
@@ -67,6 +77,26 @@ export async function POST(req: NextRequest) {
          logo: logo ? String(logo).trim() : undefined,
       })
 
+      // Persist to Prisma / PostgreSQL
+      try {
+         await prisma.brand.upsert({
+            where: { id: newBrand.id },
+            update: {
+               title: newBrand.title,
+               description: newBrand.description,
+               logo: newBrand.logo,
+            },
+            create: {
+               id: newBrand.id,
+               title: newBrand.title,
+               description: newBrand.description,
+               logo: newBrand.logo,
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma brand sync skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: `"${newBrand.title}" brendi muvaffaqiyatli saqlandi!`,
@@ -83,6 +113,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const { id, title, description, logo } = body
@@ -107,6 +140,20 @@ export async function PUT(req: NextRequest) {
          )
       }
 
+      // Persist to Prisma / PostgreSQL
+      try {
+         await prisma.brand.update({
+            where: { id },
+            data: {
+               ...(title ? { title: String(title).trim() } : {}),
+               ...(description !== undefined ? { description: String(description).trim() } : {}),
+               ...(logo !== undefined ? { logo: String(logo).trim() } : {}),
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma brand update skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: 'Brend muvaffaqiyatli yangilandi',
@@ -123,6 +170,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const { searchParams } = new URL(req.url)
       const id = searchParams.get('id')
@@ -156,6 +206,15 @@ export async function DELETE(req: NextRequest) {
             { status: 'error', message: 'Brend topilmadi yoki o‘chirib bo‘lmadi' },
             { status: 404 }
          )
+      }
+
+      // Delete from Prisma / PostgreSQL
+      try {
+         await prisma.brand.delete({
+            where: { id },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma brand delete skipped:', dbErr)
       }
 
       return NextResponse.json({

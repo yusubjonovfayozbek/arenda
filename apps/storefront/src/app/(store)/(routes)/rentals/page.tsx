@@ -7,7 +7,7 @@ import {
    Clock,
    CheckCircle2,
    AlertTriangle,
-   DollarSign,
+   Coins,
    Phone,
    User,
    RotateCcw,
@@ -40,6 +40,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { toast } from 'react-hot-toast'
 import type { RentalRecord } from '@/lib/rentals-store'
+import { formatPrice } from '@/lib/currency'
 
 export default function RentalsAdminPage() {
    const [rentals, setRentals] = useState<RentalRecord[]>([])
@@ -370,7 +371,7 @@ export default function RentalsAdminPage() {
                <CardContent className="p-4">
                   <p className="text-[11px] font-semibold text-muted-foreground uppercase">Depozitlar (Zalog)</p>
                   <p className="text-2xl font-bold font-mono mt-1 text-[#E3B04B]">
-                     ${rentals.reduce((acc, r) => acc + (r.deposit || 0), 0).toFixed(0)}
+                     {formatPrice(rentals.reduce((acc, r) => acc + (r.deposit || 0), 0))}
                   </p>
                </CardContent>
             </Card>
@@ -533,10 +534,10 @@ export default function RentalsAdminPage() {
                            <div className="flex flex-col sm:flex-row lg:flex-col sm:items-center lg:items-end justify-between gap-3 border-t lg:border-t-0 pt-3 lg:pt-0 shrink-0">
                               <div className="text-left sm:text-right">
                                  <p className="text-xs text-muted-foreground">
-                                    Jami: <span className="font-bold text-foreground font-mono text-sm">${rental.totalAmount.toFixed(2)}</span>
+                                    Jami: <span className="font-bold text-foreground font-mono text-sm">{formatPrice(rental.totalAmount)}</span>
                                  </p>
                                  <p className="text-xs text-muted-foreground">
-                                    Zalog (Depozit): <span className="font-semibold text-[#E3B04B] font-mono">${rental.deposit.toFixed(2)}</span>
+                                    Zalog (Depozit): <span className="font-semibold text-[#E3B04B] font-mono">{formatPrice(rental.deposit)}</span>
                                     {rental.isDepositRefunded ? (
                                        <span className="text-emerald-600 font-medium ml-1.5">(Qaytarilgan)</span>
                                     ) : (
@@ -634,11 +635,11 @@ export default function RentalsAdminPage() {
 
                      <div className="grid grid-cols-2 gap-3">
                         <div>
-                           <Label className="text-xs font-semibold">Kunlik arenda narxi ($) *</Label>
+                           <Label className="text-xs font-semibold">Kunlik arenda narxi (so‘m) *</Label>
                            <Input
                               type="number"
-                              step="0.01"
-                              placeholder="75.00"
+                              step="1000"
+                              placeholder="150000"
                               value={newProdPrice}
                               onChange={(e) => setNewProdPrice(e.target.value)}
                               required
@@ -646,11 +647,11 @@ export default function RentalsAdminPage() {
                            />
                         </div>
                         <div>
-                           <Label className="text-xs font-semibold">Zalog summasi ($)</Label>
+                           <Label className="text-xs font-semibold">Zalog summasi (so‘m)</Label>
                            <Input
                               type="number"
-                              step="0.01"
-                              placeholder="150.00"
+                              step="1000"
+                              placeholder="75000"
                               value={newProdDeposit}
                               onChange={(e) => setNewProdDeposit(e.target.value)}
                               className="text-xs sm:text-sm mt-1 font-mono"
@@ -848,7 +849,7 @@ export default function RentalsAdminPage() {
                               </p>
                            </div>
                            <Badge variant="outline" className="font-mono text-xs">
-                              Zalog: ${selectedRentalForHandover.deposit}
+                              Zalog: {formatPrice(selectedRentalForHandover.deposit)}
                            </Badge>
                         </div>
 
@@ -1178,7 +1179,7 @@ export default function RentalsAdminPage() {
                                              #{r.id} — {r.productTitle}
                                           </p>
                                           <p className="text-[11px] text-muted-foreground">
-                                             Mijoz: {r.customerName} | Zalog: ${r.deposit}
+                                             Mijoz: {r.customerName} | Zalog: {formatPrice(r.deposit)}
                                           </p>
                                        </div>
                                        <Badge className="text-xs">Tanlash</Badge>
@@ -1203,7 +1204,7 @@ export default function RentalsAdminPage() {
                               </p>
                            </div>
                            <Badge className="bg-[#E3B04B] text-[#1A1A18] font-bold text-xs">
-                              Zalog: ${selectedRentalForReturn.deposit}
+                              Zalog: {formatPrice(selectedRentalForReturn.deposit)}
                            </Badge>
                         </div>
 
@@ -1314,11 +1315,11 @@ export default function RentalsAdminPage() {
                         <div className="p-4 rounded-xl border-2 border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 space-y-3">
                            <div className="flex items-center justify-between">
                               <span className="font-bold text-xs uppercase text-emerald-800 dark:text-emerald-400 flex items-center gap-1.5">
-                                 <DollarSign className="h-4 w-4" />
+                                 <Coins className="h-4 w-4" />
                                  Zalog (Depozit) qaytarish
                               </span>
                               <span className="font-mono font-bold text-lg text-foreground">
-                                 ${selectedRentalForReturn.deposit.toFixed(2)}
+                                 {formatPrice(selectedRentalForReturn.deposit)}
                               </span>
                            </div>
 
@@ -1330,7 +1331,7 @@ export default function RentalsAdminPage() {
                                  className="mt-0.5 h-4 w-4 rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
                               />
                               <span className="text-xs font-bold text-foreground">
-                                 Mahsulot soz holatda qabul qilindi va ${selectedRentalForReturn.deposit} zalog mijozga to‘liq qaytarildi.
+                                 Mahsulot soz holatda qabul qilindi va {formatPrice(selectedRentalForReturn.deposit)} zalog mijozga to‘liq qaytarildi.
                               </span>
                            </label>
                         </div>

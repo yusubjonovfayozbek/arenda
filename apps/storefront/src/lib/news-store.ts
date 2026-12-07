@@ -110,32 +110,13 @@ Iterative prototyping accelerates aesthetic alignment and inspires novel form fa
    },
 ]
 
-import fs from 'fs'
-import path from 'path'
-
-function getBlogsDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'blogs.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'blogs.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
-}
+import { getDataFilePath, safeReadJson, safeWriteJson } from './data-dir'
 
 function loadBlogsFromDisk(): BlogPost[] | null {
    try {
-      const p = getBlogsDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<BlogPost[]>('blogs.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed
       }
    } catch (err) {
       console.warn('[NewsStore] Failed to load blogs from disk:', err)
@@ -145,11 +126,7 @@ function loadBlogsFromDisk(): BlogPost[] | null {
 
 export function saveBlogsToDisk(): void {
    try {
-      const p = getBlogsDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(getGlobalBlogs(), null, 2), 'utf8')
+      safeWriteJson('blogs.json', getGlobalBlogs())
    } catch (err) {
       console.warn('[NewsStore] Failed to save blogs to disk:', err)
    }
@@ -158,7 +135,14 @@ export function saveBlogsToDisk(): void {
 function getGlobalBlogs(): BlogPost[] {
    if (!(global as any).__storefrontBlogs) {
       const fromDisk = loadBlogsFromDisk()
-      ;(global as any).__storefrontBlogs = fromDisk && fromDisk.length > 0 ? fromDisk : [...initialBlogs]
+      if (fromDisk && fromDisk.length > 0) {
+         const blogMap = new Map<string, BlogPost>()
+         initialBlogs.forEach((b) => blogMap.set(b.slug, b))
+         fromDisk.forEach((b) => blogMap.set(b.slug, b))
+         ;(global as any).__storefrontBlogs = Array.from(blogMap.values())
+      } else {
+         ;(global as any).__storefrontBlogs = [...initialBlogs]
+      }
       saveBlogsToDisk()
    }
    return (global as any).__storefrontBlogs
@@ -247,6 +231,21 @@ export function createBlog(data: {
    blogs.unshift(newPost)
    saveBlogsToDisk()
    return newPost
+}
+
+export function updateBlog(slug: string, updates: Partial<BlogPost>): BlogPost | null {
+   const blogs = getGlobalBlogs()
+   const idx = blogs.findIndex((b) => b.slug.toLowerCase() === slug.toLowerCase())
+   if (idx === -1) return null
+
+   const updated: BlogPost = {
+      ...blogs[idx],
+      ...updates,
+      updatedAt: new Date(),
+   }
+   blogs[idx] = updated
+   saveBlogsToDisk()
+   return updated
 }
 
 export function deleteBlog(slug: string): boolean {

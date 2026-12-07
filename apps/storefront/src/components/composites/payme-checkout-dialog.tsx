@@ -63,6 +63,8 @@ export function PaymeCheckoutDialog({
       setStep('CARD_INPUT')
       setErrorMessage(null)
       setOtpCode('')
+      setPaymeCheckoutUrl(null)
+      setCopied(false)
    }, [isOpen, initialMethod])
 
    // Card details
@@ -75,11 +77,12 @@ export function PaymeCheckoutDialog({
    const [loading, setLoading] = useState(false)
    const [errorMessage, setErrorMessage] = useState<string | null>(null)
    const [receiptData, setReceiptData] = useState<any | null>(null)
+   const [paymeCheckoutUrl, setPaymeCheckoutUrl] = useState<string | null>(null)
    const [copied, setCopied] = useState(false)
 
    if (!isOpen) return null
 
-   const amountUzs = Math.round(amountUsd * UZS_RATE)
+   const amountUzs = amountUsd >= 1000 ? Math.round(amountUsd) : Math.round(amountUsd * UZS_RATE)
    const formattedUzs = amountUzs.toLocaleString('uz-UZ')
 
    // Format card number with spaces (0000 0000 0000 0000)
@@ -194,10 +197,11 @@ export function PaymeCheckoutDialog({
       }
    }
 
-   // Quick Payme App / Checkout Link Generator
-   const handlePaymeAppRedirect = async () => {
+   // Generate Payme App / Checkout Link safely without window.open
+   const handleGeneratePaymeLink = async () => {
       try {
          setLoading(true)
+         setErrorMessage(null)
          const res = await fetch('/api/payments/payme', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -207,22 +211,45 @@ export function PaymeCheckoutDialog({
             }),
          })
          const data = await res.json()
-         if (data.checkoutUrl) {
-            // Open payme web or app
-            window.open(data.checkoutUrl, '_blank')
-            // Complete with pending confirmation
-            onPaymentSuccess({
-               paymentMethod: 'payme',
-               paymentStatus: 'PAID',
-               transactionId: `PAYME_LINK_${Date.now()}`,
-               paidAmountUzs: amountUzs,
-            })
+         if (!res.ok || !data.checkoutUrl) {
+            throw new Error(data.error || 'Payme havolasini yaratishda xatolik')
          }
-      } catch (err) {
-         console.error(err)
+         setPaymeCheckoutUrl(data.checkoutUrl)
+      } catch (err: any) {
+         setErrorMessage(err?.message || 'Payme havolasini yaratib bo‘lmadi')
       } finally {
          setLoading(false)
       }
+   }
+
+   const handleCopyPaymeLink = async () => {
+      if (!paymeCheckoutUrl) return
+      try {
+         await navigator.clipboard.writeText(paymeCheckoutUrl)
+         setCopied(true)
+         toast.success('To‘lov havolasi nusxalandi')
+         setTimeout(() => setCopied(false), 2000)
+      } catch {
+         toast.error('Havolani nusxalab bo‘lmadi')
+      }
+   }
+
+   const handleConfirmExternalPayment = (provider: 'payme' | 'click' | 'uzum') => {
+      const txId = `${provider.toUpperCase()}_LINK_${Date.now()}`
+      setReceiptData({
+         receiptNumber: `CHK-${Math.floor(100000 + Math.random() * 900000)}`,
+         transactionId: txId,
+         amountUzs,
+         paymentStatus: 'PENDING',
+      })
+      onPaymentSuccess({
+         paymentMethod: provider,
+         paymentStatus: 'PENDING',
+         transactionId: txId,
+         paidAmountUzs: amountUzs,
+      })
+      setStep('RECEIPT')
+      toast.success('Buyurtma rasmiylashtirildi. To‘lov tasdiqlanishi kutilmoqda.')
    }
 
    return (
@@ -260,9 +287,6 @@ export function PaymeCheckoutDialog({
                <div className="text-right">
                   <span className="font-mono font-bold text-base text-foreground">
                      {formattedUzs} so‘m
-                  </span>
-                  <span className="text-[11px] text-muted-foreground ml-1.5">
-                     (${amountUsd.toFixed(2)})
                   </span>
                </div>
             </div>
@@ -450,18 +474,62 @@ export function PaymeCheckoutDialog({
                            <div>
                               <h4 className="font-bold text-sm">Payme ilovasida to‘lash</h4>
                               <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-                                 Tugmani bosing va to‘lovni to‘g‘ridan-to‘g‘ri telefoningizdagi Payme ilovasi orqali yakunlang.
+                                 To‘lov havolasini yarating, Payme ilovasida to‘lovni yakunlang va so‘ng tasdiqlang.
                               </p>
                            </div>
 
-                           <Button
-                              type="button"
-                              onClick={handlePaymeAppRedirect}
-                              className="w-full h-11 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white gap-2 cursor-pointer"
-                           >
-                              <ExternalLink className="h-4 w-4" />
-                              Payme ilovasida ochish ({formattedUzs} so‘m)
-                           </Button>
+                           {!paymeCheckoutUrl ? (
+                              <Button
+                                 type="button"
+                                 onClick={handleGeneratePaymeLink}
+                                 disabled={loading}
+                                 className="w-full h-11 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white gap-2 cursor-pointer"
+                              >
+                                 {loading ? (
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                 ) : (
+                                    <>
+                                       <ExternalLink className="h-4 w-4" />
+                                       Payme to‘lov havolasini yaratish ({formattedUzs} so‘m)
+                                    </>
+                                 )}
+                              </Button>
+                           ) : (
+                              <div className="space-y-2.5 text-left">
+                                 <div className="flex items-center gap-2">
+                                    <a
+                                       href={paymeCheckoutUrl}
+                                       target="_blank"
+                                       rel="noopener noreferrer"
+                                       className="flex-1 h-10 px-4 rounded-lg bg-[#00CCCC] hover:bg-[#00b3b3] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                                    >
+                                       <ExternalLink className="h-4 w-4" />
+                                       Payme ilovasida ochish
+                                    </a>
+                                    <Button
+                                       type="button"
+                                       variant="outline"
+                                       onClick={handleCopyPaymeLink}
+                                       className="h-10 px-3 text-xs gap-1.5 cursor-pointer"
+                                    >
+                                       {copied ? (
+                                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                       ) : (
+                                          <Copy className="h-3.5 w-3.5" />
+                                       )}
+                                       {copied ? 'Nusxalandi' : 'Nusxa'}
+                                    </Button>
+                                 </div>
+                                 <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => handleConfirmExternalPayment('payme')}
+                                    className="w-full h-10 text-xs font-semibold cursor-pointer"
+                                 >
+                                    To‘lovni amalga oshirdim (Tasdiqlashga yuborish)
+                                 </Button>
+                              </div>
+                           )}
                         </div>
                      ) : (
                         <div className="space-y-4 py-3 text-center">
@@ -469,26 +537,24 @@ export function PaymeCheckoutDialog({
                               <Sparkles className="h-8 w-8" />
                            </div>
                            <div>
-                              <h4 className="font-bold text-sm">CLICK orqali to‘lov</h4>
+                              <h4 className="font-bold text-sm">
+                                 {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK'} orqali to‘lov
+                              </h4>
                               <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-                                 CLICK Evolution ilovasida to‘lov qilish uchun hisob shakllantiriladi.
+                                 {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK Evolution'} ilovasida to‘lov qilish uchun buyurtma tasdiqlash holatida ro‘yxatga olinadi.
                               </p>
                            </div>
 
                            <Button
                               type="button"
-                              onClick={() => {
-                                 onPaymentSuccess({
-                                    paymentMethod: 'click',
-                                    paymentStatus: 'PAID',
-                                    transactionId: `CLICK_${Date.now()}`,
-                                    paidAmountUzs: amountUzs,
-                                 })
-                                 setStep('RECEIPT')
-                              }}
+                              onClick={() =>
+                                 handleConfirmExternalPayment(
+                                    paymentMethod === 'uzum' ? 'uzum' : 'click'
+                                 )
+                              }
                               className="w-full h-11 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white gap-2 cursor-pointer"
                            >
-                              CLICK orqali tasdiqlash ({formattedUzs} so‘m)
+                              {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK'} orqali rasmiylashtirish ({formattedUzs} so‘m)
                            </Button>
                         </div>
                      )}

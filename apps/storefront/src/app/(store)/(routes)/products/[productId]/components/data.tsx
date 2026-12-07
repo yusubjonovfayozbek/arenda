@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import type { ProductWithIncludes } from '@/types/prisma'
 import Link from 'next/link'
 
+import { formatPrice } from '@/lib/currency'
 import CartButton from './cart_button'
 import RentalBooking from './rental-booking'
 import WishlistButton from './wishlist_button'
@@ -18,16 +19,16 @@ export const DataSection = async ({
          const percentage = (product?.discount / product?.price) * 100
          return (
             <div className="flex gap-2 items-center">
-               <Badge className="flex gap-4" variant="destructive">
-                  <div className="line-through">${product?.price} / day</div>
-                  <div>%{percentage.toFixed(0)}</div>
+               <Badge className="flex gap-2" variant="destructive">
+                  <div className="line-through">{formatPrice(product?.price)} / kun</div>
+                  <div>-%{percentage.toFixed(0)}</div>
                </Badge>
-               <h2 className="text-xl font-bold">${price.toFixed(2)} <span className="text-sm font-normal text-muted-foreground">/ kunlik arenda</span></h2>
+               <h2 className="text-xl font-bold">{formatPrice(price)} <span className="text-sm font-normal text-muted-foreground">/ kunlik arenda</span></h2>
             </div>
          )
       }
 
-      return <h2 className="text-xl font-bold">${product?.price} <span className="text-sm font-normal text-muted-foreground">/ kunlik arenda</span></h2>
+      return <h2 className="text-xl font-bold">{formatPrice(product?.price)} <span className="text-sm font-normal text-muted-foreground">/ kunlik arenda</span></h2>
    }
 
    return (

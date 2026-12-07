@@ -2,13 +2,13 @@
 module.exports = {
    darkMode: ['class'],
    content: [
-      './components/**/*.{ts,tsx}',
-      './app/**/*.{ts,tsx}',
-      './src/**/*.{ts,tsx}',
+      './components/**/*.{ts,tsx,js,jsx,mdx}',
+      './app/**/*.{ts,tsx,js,jsx,mdx}',
+      './src/**/*.{ts,tsx,js,jsx,mdx}',
    ],
    theme: {
    	container: {
-   		center: 'true',
+   		center: true,
    		padding: '2rem',
    		screens: {
    			'2xl': '1400px'

@@ -12,9 +12,9 @@ export const metadata: Metadata = {
 export default function RegisterPage() {
    return (
       <div className="min-h-screen w-full bg-[#FDFCF8] dark:bg-[#121210] text-[#1A1A18] dark:text-[#FDFCF8] flex items-center justify-center font-['Plus_Jakarta_Sans',sans-serif]">
-         <div className="grid grid-cols-1 lg:grid-cols-[500px_1fr] w-full min-h-screen max-w-[1600px]">
-            {/* Sidebar from Design Variation 1 */}
-            <aside className="bg-[#1A1A18] text-white p-8 lg:p-16 flex flex-col justify-between">
+         <div className="grid grid-cols-1 lg:grid-cols-[480px_1fr] w-full min-h-screen max-w-[1600px]">
+            {/* Desktop Branding Sidebar */}
+            <aside className="hidden lg:flex bg-[#1A1A18] text-white p-8 lg:p-14 flex-col justify-between">
                <div className="font-['Space_Grotesk',sans-serif] font-semibold text-2xl tracking-tighter text-white">
                   <Link href="/">
                      ARENDA<span className="text-[#E3B04B]">.</span>
@@ -35,10 +35,19 @@ export default function RegisterPage() {
                </div>
             </aside>
 
-            {/* Main Form Area from Design Variation 1 */}
-            <main className="p-6 sm:p-12 lg:p-16 flex flex-col justify-center items-center">
+            {/* Main Form Area: Centered and responsive on all devices */}
+            <main className="p-4 sm:p-8 lg:p-14 flex flex-col justify-center items-center w-full">
                <div className="w-full max-w-[420px] mx-auto">
-                  <h1 className="font-['Space_Grotesk',sans-serif] text-3xl font-bold tracking-tight mb-2 text-[#1A1A18] dark:text-white">
+                  {/* Mobile-only logo */}
+                  <div className="lg:hidden text-center mb-6">
+                     <Link href="/" className="inline-block">
+                        <span className="font-['Space_Grotesk',sans-serif] font-bold text-2xl tracking-tight text-primary">
+                           ARENDA<span className="text-[#E3B04B]">.</span>
+                        </span>
+                     </Link>
+                  </div>
+
+                  <h1 className="font-['Space_Grotesk',sans-serif] text-2xl sm:text-3xl font-bold tracking-tight mb-2 text-[#1A1A18] dark:text-white">
                      Xush kelibsiz!
                   </h1>
                   <p className="text-xs text-[#1A1A18]/60 dark:text-neutral-400 mb-6">

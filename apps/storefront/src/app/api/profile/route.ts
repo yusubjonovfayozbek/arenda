@@ -1,110 +1,96 @@
-import { verifyJWT } from '@/lib/jwt'
 import prisma from '@/lib/prisma'
-import { findUserById } from '@/lib/users-store'
+import { requireAuth, verifyOriginForMutation } from '@/lib/server-auth'
+import { updateUser } from '@/lib/users-store'
 import { NextRequest, NextResponse } from 'next/server'
 
-// In-memory persistent profile state across sessions
-let customProfileData = {
-   name: 'Fayozbek Yusubjonov',
-   phone: '+998 90 123 45 67',
-   email: 'fayozchekyusubhonov@gmail.com',
-   image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80',
-   bio: 'Arenda platformasi foydalanuvchisi. Texnika va fotosessiya jihozlarini arendaga olaman.',
-   birthday: '1998-08-20',
-}
-
-async function getUserIdFromRequest(req: NextRequest) {
-   let userId = req.headers.get('X-USER-ID')
-   if (userId) return userId
-
-   let token = req.cookies.get('token')?.value
-   if (!token && req.headers.get('Authorization')?.startsWith('Bearer ')) {
-      token = req.headers.get('Authorization')?.substring(7)
-   }
-
-   if (token) {
-      try {
-         const { sub } = await verifyJWT<{ sub: string }>(token)
-         return sub
-      } catch {
-         // ignore
-      }
-   }
-   return null
-}
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
    try {
-      const userId = await getUserIdFromRequest(req)
+      const { user, errorResponse } = await requireAuth(req)
+      if (errorResponse || !user) return errorResponse!
 
-      if (userId) {
-         const storeUser = findUserById(userId)
-         if (storeUser) {
-            return NextResponse.json({
-               name: storeUser.name || customProfileData.name,
-               phone: storeUser.phone || customProfileData.phone,
-               email: storeUser.email || customProfileData.email,
-               image: storeUser.image || customProfileData.image,
-               bio: storeUser.bio || customProfileData.bio,
-               birthday: storeUser.birthday || customProfileData.birthday,
-            })
-         }
-
-         try {
-            const user = await prisma.user.findUnique({
-               where: { id: userId },
-            })
-            if (user) {
-               return NextResponse.json({
-                  name: user.name || customProfileData.name,
-                  phone: user.phone || customProfileData.phone,
-                  email: user.email || customProfileData.email,
-                  image: (user as any).image || customProfileData.image,
-                  bio: (user as any).bio || customProfileData.bio,
-                  birthday: user.birthday || customProfileData.birthday,
-               })
-            }
-         } catch {
-            // fallback to in-memory
-         }
-      }
-
-      return NextResponse.json(customProfileData)
+      return NextResponse.json({
+         id: user.id,
+         name: user.name || '',
+         phone: user.phone || '',
+         email: user.email || '',
+         image: user.image || '',
+         bio: user.bio || '',
+         birthday: user.birthday || '',
+      })
    } catch (error) {
       console.error('[PROFILE_GET]', error)
-      return NextResponse.json(customProfileData)
+      return NextResponse.json(
+         { error: 'Profil ma’lumotlarini yuklab bo‘lmadi' },
+         { status: 500 }
+      )
    }
 }
 
 export async function PATCH(req: NextRequest) {
+   const originError = verifyOriginForMutation(req)
+   if (originError) return originError
+
    try {
+      const { user, errorResponse } = await requireAuth(req)
+      if (errorResponse || !user) return errorResponse!
+
       const body = await req.json().catch(() => ({}))
-      const { name, phone, image, bio } = body
+      const { name, phone, image, bio, birthday } = body
 
-      if (name !== undefined) customProfileData.name = String(name).trim()
-      if (phone !== undefined) customProfileData.phone = String(phone).trim()
-      if (image !== undefined) customProfileData.image = String(image).trim()
-      if (bio !== undefined) customProfileData.bio = String(bio).trim()
+      const updates: {
+         name?: string
+         phone?: string
+         image?: string
+         bio?: string
+         birthday?: string
+      } = {}
 
-      const userId = await getUserIdFromRequest(req)
-      if (userId) {
-         try {
-            await prisma.user.update({
-               where: { id: userId },
-               data: {
-                  ...(name ? { name: customProfileData.name } : {}),
-                  ...(phone ? { phone: customProfileData.phone } : {}),
-               },
-            })
-         } catch {
-            // ignore if mock
+      if (typeof name === 'string') updates.name = name.trim().slice(0, 120)
+      if (typeof phone === 'string') updates.phone = phone.trim().slice(0, 40)
+      if (typeof bio === 'string') updates.bio = bio.trim().slice(0, 500)
+      if (typeof birthday === 'string') updates.birthday = birthday.trim().slice(0, 32)
+      if (typeof image === 'string') {
+         const cleanImg = image.trim()
+         if (
+            cleanImg === '' ||
+            cleanImg.startsWith('https://') ||
+            cleanImg.startsWith('http://') ||
+            cleanImg.startsWith('/')
+         ) {
+            updates.image = cleanImg
          }
+      }
+
+      const updatedUser = updateUser(user.id, updates) || { ...user, ...updates }
+
+      try {
+         await prisma.user.update({
+            where: { id: user.id },
+            data: {
+               ...(updates.name ? { name: updates.name } : {}),
+               ...(updates.phone !== undefined ? { phone: updates.phone } : {}),
+               ...(updates.image !== undefined ? { image: updates.image } : {}),
+               ...(updates.birthday !== undefined ? { birthday: updates.birthday } : {}),
+            },
+         })
+      } catch {
+         // Ignore Prisma sync when running purely on disk store
       }
 
       return NextResponse.json({
          status: 'success',
          message: 'Profil ma’lumotlari muvaffaqiyatli saqlandi',
-         data: customProfileData,
+         data: {
+            id: updatedUser.id,
+            name: updatedUser.name || '',
+            phone: updatedUser.phone || '',
+            email: updatedUser.email || '',
+            image: updatedUser.image || '',
+            bio: updatedUser.bio || '',
+            birthday: updatedUser.birthday || '',
+         },
       })
    } catch (error: any) {
       console.error('[PROFILE_PATCH]', error)

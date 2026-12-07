@@ -308,19 +308,18 @@ export function UserAuthForm({
       setErrorMessage(null)
       setSuccessMessage(null)
 
-      const loginTarget = authMethod === 'email' ? email.trim() : phone.trim()
+      const loginTarget = (authMethod === 'email' ? email.trim() : phone.trim()).toLowerCase()
 
-      if (!loginTarget) {
-         setErrorMessage(
-            authMethod === 'email'
-               ? 'Iltimos, email manzilingizni kiriting'
-               : 'Iltimos, telefon raqamingizni kiriting'
-         )
-         return
-      }
-
-      if (!password) {
-         setErrorMessage('Iltimos, parolingizni kiriting')
+      // Faqat admin tizimiga kirish bo'lsa parolni tekshirish
+      if (loginTarget === 'admin') {
+         if (!password) {
+            setErrorMessage('Iltimos, admin parolini kiriting')
+            return
+         }
+      } else {
+         // Har qanday boshqa kirishda darhol demo xabarnomasi chiqadi
+         setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+         toast.error('Demo versiyada mavjud emas, Google bilan kiring')
          return
       }
 
@@ -373,274 +372,37 @@ export function UserAuthForm({
    // 3. Registration Step 1: Send OTP to Email or Phone
    async function handleSendRegistrationOTP(e: React.FormEvent) {
       e.preventDefault()
-      setErrorMessage(null)
-      setSuccessMessage(null)
-
-      if (!name.trim()) {
-         setErrorMessage('Iltimos, ism va familiyangizni kiriting')
-         return
-      }
-
-      if (authMethod === 'email' && !isEmailValid) {
-         setErrorMessage('Iltimos, to‘g‘ri email manzilini kiriting (masalan: siz@gmail.com)')
-         return
-      }
-
-      if (authMethod === 'phone' && !isPhoneValid) {
-         setErrorMessage('Iltimos, to‘g‘ri telefon raqamingizni kiriting (+998...)')
-         return
-      }
-
-      try {
-         setIsLoading(true)
-         const endpoint =
-            authMethod === 'email'
-               ? '/api/auth/otp/email/try'
-               : '/api/auth/otp/phone/try'
-
-         const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               name: name.trim(),
-               ...(authMethod === 'email' ? { email: email.trim() } : { phone: phone.trim() }),
-            }),
-         })
-
-         const data = await res.json()
-
-         if (!res.ok) {
-            throw new Error(data.message || 'Tasdiqlash kodini yuborib bo‘lmadi')
-         }
-
-         setOtp('')
-         setResendCooldown(60)
-         setEmailPreviewUrl(data.previewUrl || null)
-         setRegStep('verify-otp')
-         setSuccessMessage(
-            authMethod === 'email'
-               ? `Tasdiqlash kodi emailingizga (${email.trim()}) yuborildi. Iltimos, pochtangizni tekshirib, kodni kiriting.`
-               : `Tasdiqlash kodi telefoningizga (${phone.trim()}) yuborildi. Iltimos, kodni kiriting.`
-         )
-         toast.success(authMethod === 'email' ? 'Tasdiqlash kodi emailingizga yuborildi!' : 'Tasdiqlash kodi yuborildi!')
-      } catch (err: any) {
-         console.error('Registration send OTP error:', err)
-         setErrorMessage(err.message || 'Kod yuborishda xatolik yuz berdi')
-      } finally {
-         setIsLoading(false)
-      }
+      setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+      toast.error('Demo versiyada mavjud emas, Google bilan kiring')
    }
 
    // 4. Registration Step 2: Verify OTP
    async function handleVerifyRegistrationOTP(e: React.FormEvent) {
       e.preventDefault()
-      setErrorMessage(null)
-      setSuccessMessage(null)
-
-      if (!otp.trim()) {
-         setErrorMessage('Iltimos, 5 xonali tasdiqlash kodini kiriting')
-         return
-      }
-
-      try {
-         setIsLoading(true)
-         const endpoint =
-            authMethod === 'email'
-               ? '/api/auth/otp/email/verify'
-               : '/api/auth/otp/phone/verify'
-
-         const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               email: authMethod === 'email' ? email.trim() : undefined,
-               phone: authMethod === 'phone' ? phone.trim() : undefined,
-               OTP: otp.trim(),
-               isRegistration: true,
-            }),
-         })
-
-         const data = await res.json()
-
-         if (!res.ok) {
-            throw new Error(data.message || 'Tasdiqlash kodi noto‘g‘ri')
-         }
-
-         // Move to Step 3: Create password
-         setRegStep('create-password')
-         setSuccessMessage('Kod tasdiqlandi! Endi akkauntingiz uchun yangi parol o‘rnating.')
-         toast.success('Kod tasdiqlandi!')
-      } catch (err: any) {
-         console.error('Verify OTP error:', err)
-         setErrorMessage(err?.message || 'Tasdiqlash kodi noto‘g‘ri')
-      } finally {
-         setIsLoading(false)
-      }
+      setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+      toast.error('Demo versiyada mavjud emas, Google bilan kiring')
    }
 
    // 5. Registration Step 3: Set Password & Create Account
+   // 5. Registration Step 3: Set Password & Create Account
    async function handleCompleteRegistrationWithPassword(e: React.FormEvent) {
       e.preventDefault()
-      setErrorMessage(null)
-      setSuccessMessage(null)
-
-      if (!password || password.length < 6) {
-         setErrorMessage('Parol kamida 6 ta belgidan iborat bo‘lishi kerak')
-         return
-      }
-
-      if (password !== confirmPassword) {
-         setErrorMessage('Kiritilgan parollar bir-biriga mos kelmadi')
-         return
-      }
-
-      try {
-         setIsLoading(true)
-         const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               name: name.trim(),
-               email: authMethod === 'email' ? email.trim() : undefined,
-               phone: authMethod === 'phone' ? phone.trim() : undefined,
-               password,
-               otpVerified: true,
-            }),
-         })
-
-         const data = await res.json()
-
-         if (!res.ok) {
-            throw new Error(data.message || 'Akkaunt ochishda xatolik yuz berdi')
-         }
-
-         if (typeof window !== 'undefined') {
-            localStorage.setItem('logged_in', 'true')
-            localStorage.setItem('user_name', data.user?.name || name.trim())
-            if (data.user?.email) localStorage.setItem('user_email', data.user.email)
-            if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
-            localStorage.setItem('is_admin', 'false')
-            localStorage.setItem('is_super_admin', 'false')
-            localStorage.setItem('user_role', 'USER')
-            document.cookie = 'logged-in=true; path=/; max-age=2592000;'
-            document.cookie = 'is_admin=false; path=/; max-age=2592000;'
-            document.cookie = 'is_super_admin=false; path=/; max-age=2592000;'
-            window.dispatchEvent(new Event('auth-change'))
-         }
-
-         toast.success('Akkauntingiz ochildi! Xush kelibsiz.')
-         window.location.assign('/')
-      } catch (err: any) {
-         console.error('Complete registration error:', err)
-         setErrorMessage(err?.message || 'Parolni saqlab akkaunt ochishda xatolik yuz berdi')
-      } finally {
-         setIsLoading(false)
-      }
+      setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+      toast.error('Demo versiyada mavjud emas, Google bilan kiring')
    }
 
    // 6. OTP Login Send (For forgot password / code login)
    async function handleSendLoginOTP(e: React.FormEvent) {
       e.preventDefault()
-      setErrorMessage(null)
-      setSuccessMessage(null)
-
-      const target = authMethod === 'email' ? email.trim() : phone.trim()
-      if (!target) {
-         setErrorMessage('Iltimos, manzil yoki telefon raqamini kiriting')
-         return
-      }
-
-      try {
-         setIsLoading(true)
-         const endpoint =
-            authMethod === 'email'
-               ? '/api/auth/otp/email/try'
-               : '/api/auth/otp/phone/try'
-
-         const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               ...(authMethod === 'email' ? { email: target } : { phone: target }),
-               isLogin: true,
-            }),
-         })
-
-         const data = await res.json()
-         if (!res.ok) {
-            throw new Error(data.message || 'Kod yuborib bo‘lmadi')
-         }
-
-         setOtp('')
-         setResendCooldown(60)
-         setEmailPreviewUrl(data.previewUrl || null)
-         setOtpLoginStep('verify')
-         setSuccessMessage(
-            authMethod === 'email'
-               ? `Tasdiqlash kodi emailingizga (${target}) yuborildi. Iltimos pochtangizni tekshirib kodni kiriting.`
-               : `Tasdiqlash kodi telefoningizga (${target}) yuborildi.`
-         )
-         toast.success('Tasdiqlash kodi yuborildi!')
-      } catch (err: any) {
-         setErrorMessage(err?.message || 'Kod yuborib bo‘lmadi')
-      } finally {
-         setIsLoading(false)
-      }
+      setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+      toast.error('Demo versiyada mavjud emas, Google bilan kiring')
    }
 
    // 7. OTP Login Verify
    async function handleVerifyLoginOTP(e: React.FormEvent) {
       e.preventDefault()
-      setErrorMessage(null)
-
-      if (!otp.trim()) {
-         setErrorMessage('Iltimos, tasdiqlash kodini kiriting')
-         return
-      }
-
-      try {
-         setIsLoading(true)
-         const endpoint =
-            authMethod === 'email'
-               ? '/api/auth/otp/email/verify'
-               : '/api/auth/otp/phone/verify'
-
-         const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               email: authMethod === 'email' ? email.trim() : undefined,
-               phone: authMethod === 'phone' ? phone.trim() : undefined,
-               OTP: otp.trim(),
-            }),
-         })
-
-         const data = await res.json()
-         if (!res.ok) {
-            throw new Error(data.message || 'Kod noto‘g‘ri')
-         }
-
-         if (typeof window !== 'undefined') {
-            localStorage.setItem('logged_in', 'true')
-            localStorage.setItem('user_name', data.user?.name || 'Foydalanuvchi')
-            if (data.user?.email) localStorage.setItem('user_email', data.user.email)
-            if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
-            localStorage.setItem('is_admin', data.user?.isAdmin ? 'true' : 'false')
-            localStorage.setItem('is_super_admin', data.user?.isSuperAdmin ? 'true' : 'false')
-            localStorage.setItem('user_role', data.user?.role || 'USER')
-            document.cookie = 'logged-in=true; path=/; max-age=2592000;'
-            document.cookie = `is_admin=${data.user?.isAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
-            document.cookie = `is_super_admin=${data.user?.isSuperAdmin ? 'true' : 'false'}; path=/; max-age=2592000;`
-            window.dispatchEvent(new Event('auth-change'))
-         }
-
-         toast.success('Muvaffaqiyatli kirdingiz!')
-         window.location.assign('/')
-      } catch (err: any) {
-         setErrorMessage(err?.message || 'Tasdiqlashda xatolik yuz berdi')
-      } finally {
-         setIsLoading(false)
-      }
+      setErrorMessage('Demo versiyada mavjud emas, Google bilan kiring')
+      toast.error('Demo versiyada mavjud emas, Google bilan kiring')
    }
 
    return (
@@ -749,9 +511,9 @@ export function UserAuthForm({
 
          {/* Alerts */}
          {errorMessage && (
-            <div className="flex items-start gap-2 text-xs text-red-600 bg-red-50 dark:bg-red-950/30 p-2.5 rounded border border-red-200 dark:border-red-900 mb-4 animate-in fade-in duration-200">
-               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-               <span>{errorMessage}</span>
+            <div className="flex items-center gap-2.5 text-xs text-amber-900 dark:text-amber-200 bg-amber-500/10 dark:bg-amber-500/15 p-3 rounded-lg border border-amber-500/30 mb-4 animate-in fade-in duration-200">
+               <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+               <span className="font-medium leading-relaxed">{errorMessage}</span>
             </div>
          )}
 
@@ -858,8 +620,8 @@ export function UserAuthForm({
                <button
                   suppressHydrationWarning
                   type="submit"
-                  disabled={isLoading || (authMethod === 'email' ? !isLoginIdentifierValid : !isPhoneValid) || !password}
-                  className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  disabled={isLoading}
+                  className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                >
                   {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                   <span>Tizimga kirish</span>
@@ -948,18 +710,18 @@ export function UserAuthForm({
                            Tasdiqlash kodi yuborildi
                         </p>
                         <p className="opacity-80">
-                           {authMethod === 'email' ? email : phone} manziliga kelgan 5 xonali kodni kiriting.
+                           {authMethod === 'email' ? email : phone} manziliga kelgan 6 xonali kodni kiriting.
                         </p>
 
                      </div>
 
                      <div>
                         <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#1A1A18]/60 dark:text-neutral-400 mb-1">
-                           5 xonali kod
+                           6 xonali kod
                         </label>
                         <input
                            type="text"
-                           placeholder="12345"
+                           placeholder="123456"
                            value={otp}
                            onChange={(e) => setOtp(e.target.value)}
                            maxLength={6}
@@ -1118,12 +880,8 @@ export function UserAuthForm({
                      <button
                         suppressHydrationWarning
                         type="submit"
-                        disabled={
-                           isLoading ||
-                           !name.trim() ||
-                           (authMethod === 'email' ? !isEmailValid : !isPhoneValid)
-                        }
-                        className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                        disabled={isLoading}
+                        className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                      >
                         {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}
                         <span>Davom etish va kod olish</span>
@@ -1172,12 +930,12 @@ export function UserAuthForm({
                            type="text"
                            inputMode="numeric"
                            pattern="[0-9]*"
-                           placeholder="12345"
+                           placeholder="123456"
                            value={otp}
                            onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                            disabled={isLoading}
                            autoFocus
-                           maxLength={5}
+                           maxLength={6}
                            required
                            className="w-full px-3.5 py-2.5 bg-white dark:bg-neutral-800 text-[#1A1A18] dark:text-white border border-[rgba(26,26,24,0.15)] dark:border-neutral-700 rounded text-center font-mono tracking-[0.3em] text-xl font-bold focus:border-[#E3B04B] focus:ring-1 focus:ring-[#E3B04B] focus:outline-none transition-colors"
                         />
@@ -1186,7 +944,7 @@ export function UserAuthForm({
                      <button
                         suppressHydrationWarning
                         type="submit"
-                        disabled={isLoading || otp.trim().length < 5}
+                        disabled={isLoading || otp.trim().length < 6}
                         className="w-full py-3 px-4 bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-[#1A1A18] font-semibold text-sm rounded transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-xs cursor-pointer"
                      >
                         {isLoading && <Loader2 className="h-4 w-4 animate-spin" />}

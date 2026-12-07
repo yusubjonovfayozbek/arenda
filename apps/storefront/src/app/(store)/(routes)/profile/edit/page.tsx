@@ -10,11 +10,16 @@ import { UserCheck, ShieldAlert, LogIn, Clock, ShoppingBag } from 'lucide-react'
 import Link from 'next/link'
 
 export default function UserProfileEditPage() {
-   const { authenticated } = useAuthenticated()
+   const { authenticated, isLoadingAuth } = useAuthenticated()
    const [user, setUser] = useState<any>(null)
    const [loading, setLoading] = useState(true)
 
    useEffect(() => {
+      if (isLoadingAuth) return
+      if (!authenticated) {
+         setLoading(false)
+         return
+      }
       async function fetchProfile() {
          try {
             setLoading(true)
@@ -31,7 +36,7 @@ export default function UserProfileEditPage() {
       }
 
       fetchProfile()
-   }, [])
+   }, [authenticated, isLoadingAuth])
 
    return (
       <div className="max-w-4xl mx-auto py-6 space-y-6">
@@ -64,8 +69,14 @@ export default function UserProfileEditPage() {
             </div>
          </div>
 
-         {/* Unauthenticated notice if not logged in */}
-         {!authenticated && typeof window !== 'undefined' && !localStorage.getItem('logged_in') ? (
+         {/* Auth loading or unauthenticated notice */}
+         {isLoadingAuth || (authenticated && loading && !user) ? (
+            <Card className="border bg-card">
+               <CardContent className="py-16 flex items-center justify-center">
+                  <Loader />
+               </CardContent>
+            </Card>
+         ) : !authenticated ? (
             <Card className="border border-amber-200 dark:border-amber-900 bg-amber-50/50 dark:bg-amber-950/20">
                <CardContent className="py-8 text-center space-y-4">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -85,12 +96,6 @@ export default function UserProfileEditPage() {
                         Kirish
                      </Button>
                   </Link>
-               </CardContent>
-            </Card>
-         ) : loading && !user ? (
-            <Card className="border bg-card">
-               <CardContent className="py-16 flex items-center justify-center">
-                  <Loader />
                </CardContent>
             </Card>
          ) : (

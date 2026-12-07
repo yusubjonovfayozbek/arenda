@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getErrorResponse } from '@/lib/utils'
 import { signJWT } from '@/lib/jwt'
+import { setSessionCookies, verifyOriginForMutation } from '@/lib/server-auth'
 import {
    findUserByLogin,
    verifyPassword,
-   normalizeEmail,
    isUserAdmin,
    isUserSuperAdmin,
+   isAdminPasswordConfigured,
 } from '@/lib/users-store'
 
 export async function POST(req: NextRequest) {
+   const originError = verifyOriginForMutation(req)
+   if (originError) return originError
+
    try {
       const { login, email, phone, password } = await req.json().catch(() => ({}))
       const cleanLogin = String(login || email || phone || '').trim()
@@ -21,6 +25,30 @@ export async function POST(req: NextRequest) {
 
       if (!cleanPassword) {
          return getErrorResponse(400, 'Iltimos, parolingizni kiriting')
+      }
+
+      // Allow admin credentials for store administration
+      const isSystemAdmin = cleanLogin.toLowerCase() === 'admin' || cleanLogin.toLowerCase() === 'admin@arenda.uz'
+
+      if (!isSystemAdmin) {
+         return NextResponse.json(
+            {
+               status: 'error',
+               message: 'Hozirda demo versiya bo‘lgani uchun Email va SMS orqali kirish hali mavjud emas. Iltimos, Google orqali kiring.',
+            },
+            { status: 400 }
+         )
+      }
+
+      if (!isAdminPasswordConfigured()) {
+         return NextResponse.json(
+            {
+               status: 'error',
+               code: 'ADMIN_SETUP_REQUIRED',
+               message: 'Administrator paroli hali o‘rnatilmagan. Admin panelida birinchi marta parol yarating.',
+            },
+            { status: 400 }
+         )
       }
 
       const user = findUserByLogin(cleanLogin)
@@ -52,7 +80,6 @@ export async function POST(req: NextRequest) {
 
       const response = NextResponse.json({
          status: 'success',
-         token,
          user: {
             id: user.id,
             name: user.name,
@@ -68,34 +95,12 @@ export async function POST(req: NextRequest) {
          message: 'Muvaffaqiyatli kirdingiz',
       })
 
-      response.cookies.set({
-         name: 'token',
-         value: token,
-         httpOnly: true,
-         path: '/',
-         secure: process.env.NODE_ENV !== 'development',
+      setSessionCookies(response, {
+         token,
          maxAge: tokenMaxAge,
-      })
-
-      response.cookies.set({
-         name: 'logged-in',
-         value: 'true',
-         path: '/',
-         maxAge: tokenMaxAge,
-      })
-
-      response.cookies.set({
-         name: 'is_admin',
-         value: isAdmin ? 'true' : 'false',
-         path: '/',
-         maxAge: tokenMaxAge,
-      })
-
-      response.cookies.set({
-         name: 'is_super_admin',
-         value: isSuper ? 'true' : 'false',
-         path: '/',
-         maxAge: tokenMaxAge,
+         isAdmin,
+         isSuperAdmin: isSuper,
+         req,
       })
 
       return response

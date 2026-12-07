@@ -17,18 +17,10 @@ export function MainNav() {
    const { authenticated } = useAuthenticated()
    const router = useRouter()
 
-   const handleLogoClick = (e: React.MouseEvent) => {
-      if (!authenticated) {
-         e.preventDefault()
-         router.push('/login')
-      }
-   }
-
    return (
       <div className="flex items-center gap-4">
          <Link
-            href={authenticated ? '/' : '/login'}
-            onClick={handleLogoClick}
+            href="/"
             className="flex items-center"
          >
             <span className="font-bold sm:inline-block text-primary text-base tracking-tight font-['Space_Grotesk',sans-serif]">
@@ -55,12 +47,7 @@ export function NavMenu() {
          <NavigationMenuList className="flex items-center justify-center gap-1 sm:gap-2">
             {/* 1. Barcha buyumlar */}
             <NavigationMenuItem>
-               <Link
-                  href={authenticated ? '/products' : '/login'}
-                  onClick={(e) => handleNavClick(e, '/products')}
-                  legacyBehavior
-                  passHref
-               >
+               <Link href="/products" legacyBehavior passHref>
                   <NavigationMenuLink className={navigationMenuTriggerStyle()}>
                      <div className="font-medium text-foreground/80 hover:text-foreground">
                         Barcha buyumlar
@@ -71,12 +58,7 @@ export function NavMenu() {
 
             {/* 2. Katalog */}
             <NavigationMenuItem>
-               <Link
-                  href={authenticated ? '/catalog' : '/login'}
-                  onClick={(e) => handleNavClick(e, '/catalog')}
-                  legacyBehavior
-                  passHref
-               >
+               <Link href="/catalog" legacyBehavior passHref>
                   <NavigationMenuLink className={navigationMenuTriggerStyle()}>
                      <div className="font-semibold text-primary">
                         Katalog
@@ -89,11 +71,13 @@ export function NavMenu() {
             <NavigationMenuItem>
                <Link
                   href={authenticated ? '/my-rentals' : '/login'}
-                  onClick={(e) => handleNavClick(e, '/my-rentals')}
                   legacyBehavior
                   passHref
                >
-                  <NavigationMenuLink className={navigationMenuTriggerStyle()}>
+                  <NavigationMenuLink
+                     onClick={(e) => handleNavClick(e, '/my-rentals')}
+                     className={navigationMenuTriggerStyle()}
+                  >
                      <div className="font-medium text-foreground/80 hover:text-foreground">
                         Mening arendalarim
                      </div>

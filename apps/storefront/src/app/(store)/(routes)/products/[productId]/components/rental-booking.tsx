@@ -37,6 +37,7 @@ import { PaymeCheckoutDialog } from '@/components/composites/payme-checkout-dial
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { CreditCard } from 'lucide-react'
 import { toast } from 'react-hot-toast'
+import { formatPrice } from '@/lib/currency'
 
 interface BookedRange {
    id: string
@@ -196,7 +197,7 @@ export default function RentalBooking({
             <div>
                <h4 className="font-semibold text-base">Arenda muddatini tanlang</h4>
                <p className="text-xs text-muted-foreground mt-0.5">
-                  Kunlik narx: ${dailyPrice.toFixed(2)} | Zalog: ${deposit.toFixed(2)}
+                  Kunlik narx: {formatPrice(dailyPrice)} | Zalog: {formatPrice(deposit)}
                </p>
             </div>
             <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-800">
@@ -293,28 +294,28 @@ export default function RentalBooking({
             <div className="space-y-2 rounded-lg bg-muted/40 p-4 border text-xs">
                <div className="flex justify-between text-muted-foreground">
                   <span>Kunlik narx:</span>
-                  <span className="font-medium text-foreground">${dailyPrice.toFixed(2)} / kun</span>
+                  <span className="font-medium text-foreground">{formatPrice(dailyPrice)} / kun</span>
                </div>
                <div className="flex justify-between text-muted-foreground">
                   <span>Arenda muddati:</span>
                   <span className="font-medium text-foreground">{days} kun</span>
                </div>
                <div className="flex justify-between text-muted-foreground">
-                  <span>Arenda summasi ({days} kun × ${dailyPrice.toFixed(2)}):</span>
-                  <span className="font-medium text-foreground">${rentalCost.toFixed(2)}</span>
+                  <span>Arenda summasi ({days} kun × {formatPrice(dailyPrice)}):</span>
+                  <span className="font-medium text-foreground">{formatPrice(rentalCost)}</span>
                </div>
                <div className="flex justify-between text-muted-foreground">
                   <span className="flex items-center gap-1">
                      Zalog puli (qaytarib beriladi):
                   </span>
-                  <span className="font-medium text-foreground">${deposit.toFixed(2)}</span>
+                  <span className="font-medium text-foreground">{formatPrice(deposit)}</span>
                </div>
                <div className="border-t pt-2 mt-2 flex justify-between font-bold text-sm">
                   <span>Jami summa:</span>
-                  <span className="text-primary">${totalAmount.toFixed(2)}</span>
+                  <span className="text-primary">{formatPrice(totalAmount)}</span>
                </div>
                <p className="text-[11px] text-muted-foreground italic pt-1">
-                  * Buyum butun holatda qaytarilgach, ${deposit.toFixed(2)} zalog to‘liq qaytarib beriladi.
+                  * Buyum butun holatda qaytarilgach, {formatPrice(deposit)} zalog to‘liq qaytarib beriladi.
                </p>
             </div>
          )}
@@ -328,7 +329,7 @@ export default function RentalBooking({
                className="w-full h-11 text-xs font-bold flex items-center justify-center gap-2 bg-[#00CCCC] hover:bg-[#00b3b3] text-white shadow-xs cursor-pointer"
             >
                <CreditCard className="h-4 w-4" />
-               <span>Payme orqali to‘lash (${totalAmount.toFixed(2)})</span>
+               <span>Payme orqali to‘lash ({formatPrice(totalAmount)})</span>
             </Button>
 
             <Button
@@ -370,11 +371,11 @@ export default function RentalBooking({
                   </div>
                   <div className="flex justify-between">
                      <span className="text-muted-foreground">Zalog puli:</span>
-                     <span className="font-medium">${deposit.toFixed(2)}</span>
+                     <span className="font-medium">{formatPrice(deposit)}</span>
                   </div>
                   <div className="flex justify-between border-t pt-1 font-bold">
                      <span>Jami summa:</span>
-                     <span className="text-primary">${totalAmount.toFixed(2)}</span>
+                     <span className="text-primary">{formatPrice(totalAmount)}</span>
                   </div>
                </div>
 

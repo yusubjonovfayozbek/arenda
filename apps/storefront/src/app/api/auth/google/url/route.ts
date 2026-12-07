@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 
+export const dynamic = 'force-dynamic'
+
 function getGoogleClientId(): string {
    return (
       process.env.NEXT_PUBLIC_GOOGLE_OAUTH_ID ||

@@ -28,12 +28,10 @@ export async function sendOtpEmail({
       )
 
       // 1. Check if custom SMTP env is defined (support all standard Render/Hosting naming conventions)
-      const smtpHost =
-         process.env.MAIL_SMTP_HOST ||
-         process.env.SMTP_HOST ||
-         process.env.MAIL_HOST ||
-         process.env.EMAIL_HOST ||
-         process.env.SMTP_SERVER
+      const smtpService =
+         process.env.MAIL_SMTP_SERVICE ||
+         process.env.SMTP_SERVICE ||
+         process.env.EMAIL_SERVICE
 
       const smtpUser =
          process.env.MAIL_SMTP_USER ||
@@ -52,12 +50,24 @@ export async function sendOtpEmail({
          process.env.EMAIL_PASS ||
          process.env.EMAIL_PASSWORD
 
+      const isGmail =
+         smtpService?.toLowerCase() === 'gmail' ||
+         (Boolean(smtpUser) && String(smtpUser).toLowerCase().endsWith('@gmail.com'))
+
+      const smtpHost =
+         process.env.MAIL_SMTP_HOST ||
+         process.env.SMTP_HOST ||
+         process.env.MAIL_HOST ||
+         process.env.EMAIL_HOST ||
+         process.env.SMTP_SERVER ||
+         (isGmail ? 'smtp.gmail.com' : undefined)
+
       const rawPort =
          process.env.MAIL_SMTP_PORT ||
          process.env.SMTP_PORT ||
          process.env.MAIL_PORT ||
          process.env.EMAIL_PORT ||
-         '587'
+         (isGmail ? '465' : '587')
       const smtpPort = Number(rawPort)
 
       const smtpSecure =
@@ -71,32 +81,47 @@ export async function sendOtpEmail({
          process.env.EMAIL_FROM ||
          (smtpUser ? `"${appName}" <${smtpUser}>` : `"${appName}" <verify@arenda.uz>`)
 
-      if (smtpHost && smtpUser && smtpPass) {
-         const transporter = nodemailer.createTransport({
-            host: smtpHost,
-            port: smtpPort,
-            secure: smtpSecure,
-            auth: {
-               user: smtpUser,
-               pass: smtpPass,
-            },
-            tls: {
-               rejectUnauthorized: false,
-            },
-         })
+      if ((smtpHost || isGmail) && smtpUser && smtpPass) {
+         try {
+            const transportConfig: any =
+               isGmail && !process.env.MAIL_SMTP_HOST
+                  ? {
+                       service: 'gmail',
+                       auth: {
+                          user: smtpUser,
+                          pass: smtpPass,
+                       },
+                    }
+                  : {
+                       host: smtpHost,
+                       port: smtpPort,
+                       secure: smtpSecure,
+                       auth: {
+                          user: smtpUser,
+                          pass: smtpPass,
+                       },
+                       tls: {
+                          rejectUnauthorized: false,
+                       },
+                    }
 
-         const info = await transporter.sendMail({
-            from: mailFrom,
-            to,
-            subject: `Tasdiqlash kodi: ${code} - ${appName}`,
-            html: emailHtml,
-            text: `Hurmatli ${customerName}, sizning tasdiqlash kodingiz: ${code}`,
-         })
+            const transporter = nodemailer.createTransport(transportConfig)
 
-         console.log(`[SMTP] Verification email sent to ${to}, id: ${info.messageId}`)
-         return {
-            success: true,
-            provider: 'smtp',
+            const info = await transporter.sendMail({
+               from: mailFrom,
+               to,
+               subject: `Tasdiqlash kodi: ${code} - ${appName}`,
+               html: emailHtml,
+               text: `Hurmatli ${customerName}, sizning bir martalik tasdiqlash kodingiz: ${code}`,
+            })
+
+            console.log(`[SMTP] Verification email sent to ${to}, id: ${info.messageId}`)
+            return {
+               success: true,
+               provider: 'smtp',
+            }
+         } catch (smtpErr: any) {
+            console.error('[SMTP ERROR] Failed to send email via SMTP:', smtpErr?.message || smtpErr)
          }
       }
 

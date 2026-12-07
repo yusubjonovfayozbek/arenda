@@ -1,6 +1,7 @@
 import { signJWT } from '@/lib/jwt'
 import prisma from '@/lib/prisma'
 import { getErrorResponse } from '@/lib/utils'
+import { setSessionCookies, verifyOriginForMutation } from '@/lib/server-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import {
    findUserByEmail,
@@ -55,15 +56,18 @@ async function resolveGoogleProfile(body: any, origin: string): Promise<{
       }
    }
 
-   // 2. If idToken / credential provided (e.g. from Google One Tap / GIS / Firebase)
+   // 2. If idToken / credential provided (verified exclusively by Google tokeninfo)
    if (idToken) {
       try {
+         const expectedClientId = getGoogleClientId()
          const res = await fetch(
             `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`
          )
          if (res.ok) {
             const data = await res.json()
-            if (data.email) {
+            const audienceMatches = !expectedClientId || !data.aud || data.aud === expectedClientId
+            const emailVerified = data.email_verified === true || data.email_verified === 'true'
+            if (data.email && audienceMatches && emailVerified) {
                return {
                   email: String(data.email).trim().toLowerCase(),
                   name: data.name || data.given_name || String(data.email).split('@')[0],
@@ -74,30 +78,13 @@ async function resolveGoogleProfile(body: any, origin: string): Promise<{
       } catch (err) {
          console.warn('[Google Auth] tokeninfo verification failed:', err)
       }
-
-      // Fallback: decode JWT payload
-      try {
-         const parts = String(idToken).split('.')
-         if (parts.length === 3) {
-            const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'))
-            if (payload.email) {
-               return {
-                  email: String(payload.email).trim().toLowerCase(),
-                  name: payload.name || payload.given_name || String(payload.email).split('@')[0],
-                  image: payload.picture,
-               }
-            }
-         }
-      } catch (err) {
-         console.warn('[Google Auth] Failed to decode idToken payload:', err)
-      }
    }
 
-   // 3. If authorization code provided (e.g. from popup or redirect flow)
+   // 3. If authorization code provided (exchanged server-side with Google OAuth)
    if (code) {
       const clientId = getGoogleClientId()
       const clientSecret = getGoogleClientSecret()
-      const redirectUri = body.redirectUri || `${origin}/api/auth/google/callback`
+      const redirectUri = `${origin}/api/auth/google/callback`
 
       try {
          const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -120,7 +107,7 @@ async function resolveGoogleProfile(body: any, origin: string): Promise<{
                })
                if (userinfoRes.ok) {
                   const data = await userinfoRes.json()
-                  if (data.email) {
+                  if (data.email && data.email_verified !== false) {
                      return {
                         email: String(data.email).trim().toLowerCase(),
                         name: data.name || data.given_name || String(data.email).split('@')[0],
@@ -135,19 +122,13 @@ async function resolveGoogleProfile(body: any, origin: string): Promise<{
       }
    }
 
-   // 4. Fallback if email is passed from verified client context
-   if (body.email && typeof body.email === 'string' && body.email.includes('@')) {
-      return {
-         email: body.email.trim().toLowerCase(),
-         name: body.name ? String(body.name).trim() : body.email.split('@')[0],
-         image: body.image,
-      }
-   }
-
    return null
 }
 
 export async function POST(req: NextRequest) {
+   const originError = verifyOriginForMutation(req)
+   if (originError) return originError
+
    try {
       const expiryMinutes = 30 * 24 * 60
       const tokenMaxAge = expiryMinutes * 60
@@ -192,33 +173,26 @@ export async function POST(req: NextRequest) {
          await prisma.user.upsert({
             where: { email: normalizedEmail },
             update: {
+               name: customerName,
+               image: customerImage,
+               role: user.role || 'USER',
                isEmailVerified: true,
-               ...(customerName ? { name: customerName } : {}),
-               ...(customerImage ? { image: customerImage } : {}),
             },
             create: {
                id: user.id,
                email: normalizedEmail,
                name: customerName,
                image: customerImage,
+               role: 'USER',
                isEmailVerified: true,
             },
          })
+         console.log(`[Google Auth] User ${normalizedEmail} successfully saved to PostgreSQL database`)
       } catch (dbErr) {
          console.warn('[DB] Prisma sync skipped:', dbErr)
       }
 
       const token = await signJWT({ sub: user.id }, { exp: `${expiryMinutes}m` })
-
-      const cookieOptions = {
-         name: 'token',
-         value: token,
-         httpOnly: true,
-         path: '/',
-         secure: process.env.NODE_ENV !== 'development',
-         maxAge: tokenMaxAge,
-         sameSite: 'lax' as const,
-      }
 
       const isAdmin = isUserAdmin(user)
       const isSuper = isUserSuperAdmin(user)
@@ -242,30 +216,13 @@ export async function POST(req: NextRequest) {
          }
       )
 
-      await Promise.all([
-         response.cookies.set(cookieOptions),
-         response.cookies.set({
-            name: 'logged-in',
-            value: 'true',
-            path: '/',
-            maxAge: tokenMaxAge,
-            sameSite: 'lax',
-         }),
-         response.cookies.set({
-            name: 'is_admin',
-            value: isAdmin ? 'true' : 'false',
-            path: '/',
-            maxAge: tokenMaxAge,
-            sameSite: 'lax',
-         }),
-         response.cookies.set({
-            name: 'is_super_admin',
-            value: isSuper ? 'true' : 'false',
-            path: '/',
-            maxAge: tokenMaxAge,
-            sameSite: 'lax',
-         }),
-      ])
+      setSessionCookies(response, {
+         token,
+         maxAge: tokenMaxAge,
+         isAdmin,
+         isSuperAdmin: isSuper,
+         req,
+      })
 
       return response
    } catch (error: any) {

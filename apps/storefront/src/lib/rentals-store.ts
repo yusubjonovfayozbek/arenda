@@ -73,9 +73,9 @@ const globalRentals: RentalRecord[] = [
       startDate: formatDateString(threeDaysAgo),
       endDate: formatDateString(tomorrow), // Return due tomorrow!
       days: 4,
-      dailyPrice: 229.99,
-      deposit: 100.0,
-      totalAmount: 4 * 229.99 + 100.0,
+      dailyPrice: 200000,
+      deposit: 100000,
+      totalAmount: 4 * 200000 + 100000,
       status: 'ACTIVE',
       isDepositRefunded: false,
       createdAt: new Date(threeDaysAgo.getTime() - 10000).toISOString(),
@@ -91,7 +91,7 @@ const globalRentals: RentalRecord[] = [
       paymentStatus: 'PAID',
       transactionId: 'PAYME_101_INIT',
       paidAt: new Date(threeDaysAgo.getTime() - 10000).toISOString(),
-      paidAmountUzs: Math.round((4 * 229.99 + 100.0) * 12850),
+      paidAmountUzs: 4 * 200000 + 100000,
    },
    {
       id: 'rent_102',
@@ -104,9 +104,9 @@ const globalRentals: RentalRecord[] = [
       startDate: formatDateString(yesterday),
       endDate: formatDateString(inFiveDays),
       days: 6,
-      dailyPrice: 89.99,
-      deposit: 50.0,
-      totalAmount: 6 * 89.99 + 50.0,
+      dailyPrice: 90000,
+      deposit: 50000,
+      totalAmount: 6 * 90000 + 50000,
       status: 'ACTIVE',
       isDepositRefunded: false,
       createdAt: new Date(yesterday.getTime() - 50000).toISOString(),
@@ -121,7 +121,7 @@ const globalRentals: RentalRecord[] = [
       paymentStatus: 'PAID',
       transactionId: 'PAYME_102_INIT',
       paidAt: new Date(yesterday.getTime() - 50000).toISOString(),
-      paidAmountUzs: Math.round((6 * 89.99 + 50.0) * 12850),
+      paidAmountUzs: 6 * 90000 + 50000,
    },
    {
       id: 'rent_103',
@@ -134,9 +134,9 @@ const globalRentals: RentalRecord[] = [
       startDate: formatDateString(new Date(today.getTime() - 7 * 24 * 60 * 60 * 1000)),
       endDate: formatDateString(yesterday),
       days: 6,
-      dailyPrice: 110.0,
-      deposit: 40.0,
-      totalAmount: 6 * 110.0 + 40.0,
+      dailyPrice: 120000,
+      deposit: 60000,
+      totalAmount: 6 * 120000 + 60000,
       status: 'RETURNED', // Returned, awaiting deposit refund!
       isDepositRefunded: true,
       depositRefundedAt: new Date().toISOString(),
@@ -149,41 +149,39 @@ const globalRentals: RentalRecord[] = [
          'https://images.unsplash.com/photo-1549298916-b41d501d3772?w=600&auto=format&fit=crop&q=80',
       ],
       returnedAt: new Date(today.getTime() - 100000).toISOString(),
-      depositRefundAmount: 40.0,
+      depositRefundAmount: 60000,
       paymentMethod: 'payme',
       paymentStatus: 'PAID',
       transactionId: 'PAYME_103_INIT',
       paidAt: new Date(today.getTime() - 8 * 24 * 60 * 60 * 1000).toISOString(),
-      paidAmountUzs: Math.round((6 * 110.0 + 40.0) * 12850),
+      paidAmountUzs: 6 * 120000 + 60000,
    },
 ]
 
-import fs from 'fs'
-import path from 'path'
+import { getDataFilePath, safeReadJson, safeWriteJson } from './data-dir'
 
-function getRentalsDataPath(): string {
-   const candidate1 = path.join(process.cwd(), 'apps', 'storefront', 'data', 'rentals.json')
-   const candidate2 = path.join(process.cwd(), 'data', 'rentals.json')
-   try {
-      if (fs.existsSync(path.dirname(candidate1))) return candidate1
-      if (!fs.existsSync(path.dirname(candidate2))) {
-         fs.mkdirSync(path.dirname(candidate2), { recursive: true })
-      }
-      return candidate2
-   } catch {
-      return candidate2
-   }
+function normalizeRentalPrice(val: number): number {
+   if (!val || isNaN(val)) return 100000
+   if (val < 1000) return Math.round(val * 1000)
+   return Math.round(val)
 }
 
 function loadRentalsFromDisk(): RentalRecord[] | null {
    try {
-      const p = getRentalsDataPath()
-      if (fs.existsSync(p)) {
-         const raw = fs.readFileSync(p, 'utf8')
-         const parsed = JSON.parse(raw)
-         if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed
-         }
+      const parsed = safeReadJson<RentalRecord[]>('rentals.json', [])
+      if (Array.isArray(parsed) && parsed.length > 0) {
+         return parsed.map((r: RentalRecord) => {
+            const dailyPrice = normalizeRentalPrice(r.dailyPrice)
+            const deposit = normalizeRentalPrice(r.deposit)
+            const days = r.days || 1
+            const totalAmount = r.totalAmount < 1000 ? (dailyPrice * days + deposit) : Math.round(r.totalAmount)
+            return {
+               ...r,
+               dailyPrice,
+               deposit,
+               totalAmount,
+            }
+         })
       }
    } catch (err) {
       console.warn('[RentalsStore] Failed to load from disk:', err)
@@ -193,11 +191,7 @@ function loadRentalsFromDisk(): RentalRecord[] | null {
 
 export function saveRentalsToDisk(): void {
    try {
-      const p = getRentalsDataPath()
-      if (!fs.existsSync(path.dirname(p))) {
-         fs.mkdirSync(path.dirname(p), { recursive: true })
-      }
-      fs.writeFileSync(p, JSON.stringify(getAllRentals(), null, 2), 'utf8')
+      safeWriteJson('rentals.json', getAllRentals())
    } catch (err) {
       console.warn('[RentalsStore] Failed to save to disk:', err)
    }
@@ -211,7 +205,14 @@ declare global {
 
 if (!global.__storefrontRentals) {
    const fromDisk = loadRentalsFromDisk()
-   global.__storefrontRentals = fromDisk && fromDisk.length > 0 ? fromDisk : globalRentals
+   if (fromDisk && fromDisk.length > 0) {
+      const rentalMap = new Map<string, RentalRecord>()
+      globalRentals.forEach((r) => rentalMap.set(r.id, r))
+      fromDisk.forEach((r) => rentalMap.set(r.id, r))
+      global.__storefrontRentals = Array.from(rentalMap.values())
+   } else {
+      global.__storefrontRentals = [...globalRentals]
+   }
    saveRentalsToDisk()
 }
 
@@ -279,4 +280,15 @@ export function updateRental(
    rentals[idx] = updated
    saveRentalsToDisk()
    return updated
+}
+
+export function deleteRental(id: string): boolean {
+   const rentals = getAllRentals()
+   const idx = rentals.findIndex((r) => r.id === id)
+   if (idx !== -1) {
+      rentals.splice(idx, 1)
+      saveRentalsToDisk()
+      return true
+   }
+   return false
 }

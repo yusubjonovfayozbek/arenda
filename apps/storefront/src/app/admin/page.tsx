@@ -43,6 +43,7 @@ import {
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { toast } from 'react-hot-toast'
 import { cn } from '@/lib/utils'
+import { formatPrice } from '@/lib/currency'
 
 export default function AdminDashboardPage() {
    const router = useRouter()
@@ -50,24 +51,110 @@ export default function AdminDashboardPage() {
 
    const [isQuickLoggingIn, setIsQuickLoggingIn] = useState(false)
    const [loginFormLogin, setLoginFormLogin] = useState('admin')
-   const [loginFormPassword, setLoginFormPassword] = useState('20122012FF')
+   const [loginFormPassword, setLoginFormPassword] = useState('')
    const [loginError, setLoginError] = useState<string | null>(null)
 
+   // First-run admin password setup status
+   const [adminSetupStatus, setAdminSetupStatus] = useState<{
+      loading: boolean
+      configured: boolean
+      usesEnv: boolean
+   }>({ loading: true, configured: true, usesEnv: false })
+   const [setupPassword, setSetupPassword] = useState('')
+   const [setupConfirmPassword, setSetupConfirmPassword] = useState('')
+   const [isSettingUpAdmin, setIsSettingUpAdmin] = useState(false)
 
+   useEffect(() => {
+      if (isLoadingAuth || isAdmin || isSuperAdmin) return
+      let cancelled = false
+      setAdminSetupStatus((prev) => ({ ...prev, loading: true }))
+      fetch('/api/auth/admin-setup', { cache: 'no-store' })
+         .then((r) => (r.ok ? r.json() : null))
+         .then((data) => {
+            if (cancelled) return
+            if (data && typeof data.configured === 'boolean') {
+               setAdminSetupStatus({
+                  loading: false,
+                  configured: data.configured,
+                  usesEnv: Boolean(data.usesEnv),
+               })
+            } else {
+               setAdminSetupStatus({ loading: false, configured: true, usesEnv: false })
+            }
+         })
+         .catch(() => {
+            if (!cancelled) {
+               setAdminSetupStatus({ loading: false, configured: true, usesEnv: false })
+            }
+         })
+      return () => {
+         cancelled = true
+      }
+   }, [isLoadingAuth, isAdmin, isSuperAdmin])
 
-   async function handleQuickAdminLogin(customLogin?: string, customPass?: string) {
-      setIsQuickLoggingIn(true)
+   async function handleAdminSetup(e: React.FormEvent) {
+      e.preventDefault()
       setLoginError(null)
-      try {
-         const targetLogin = customLogin || loginFormLogin.trim() || 'admin'
-         const targetPass = customPass || loginFormPassword.trim() || '20122012FF'
+      if (setupPassword.length < 8) {
+         setLoginError('Admin paroli kamida 8 ta belgidan iborat bo‘lishi kerak.')
+         return
+      }
+      if (setupPassword !== setupConfirmPassword) {
+         setLoginError('Parollar bir-biriga mos kelmadi.')
+         return
+      }
 
+      setIsSettingUpAdmin(true)
+      try {
+         const res = await fetch('/api/auth/admin-setup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: setupPassword }),
+         })
+         const data = await res.json()
+         if (!res.ok) {
+            throw new Error(data.message || 'Admin parolini o‘rnatishda xatolik yuz berdi')
+         }
+
+         if (typeof window !== 'undefined') {
+            localStorage.setItem('logged_in', 'true')
+            if (data.user?.name) localStorage.setItem('user_name', data.user.name)
+            if (data.user?.email) localStorage.setItem('user_email', data.user.email)
+            if (data.user?.role) localStorage.setItem('user_role', data.user.role)
+            localStorage.setItem('is_admin', 'true')
+            localStorage.setItem('is_super_admin', 'true')
+            window.dispatchEvent(new Event('auth-change'))
+         }
+
+         setSetupPassword('')
+         setSetupConfirmPassword('')
+         toast.success('Bosh administrator paroli o‘rnatildi va tizimga kirildi!')
+         router.refresh()
+      } catch (err: any) {
+         setLoginError(err?.message || 'Admin parolini o‘rnatishda xatolik yuz berdi')
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setIsSettingUpAdmin(false)
+      }
+   }
+
+   async function handleAdminLogin(e: React.FormEvent) {
+      e.preventDefault()
+      setLoginError(null)
+      const targetLogin = loginFormLogin.trim()
+      if (!targetLogin || !loginFormPassword) {
+         setLoginError('Login va parolni kiriting.')
+         return
+      }
+
+      setIsQuickLoggingIn(true)
+      try {
          const res = await fetch('/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                login: targetLogin,
-               password: targetPass,
+               password: loginFormPassword,
             }),
          })
 
@@ -82,23 +169,16 @@ export default function AdminDashboardPage() {
             localStorage.setItem('user_name', data.user?.name || targetLogin)
             if (data.user?.email) localStorage.setItem('user_email', data.user.email)
             if (data.user?.phone) localStorage.setItem('user_phone', data.user.phone)
-            localStorage.setItem('is_admin', 'true')
-            if (data.user?.isSuperAdmin || targetLogin.toLowerCase() === 'admin') {
-               localStorage.setItem('is_super_admin', 'true')
-            }
             if (data.user?.role) localStorage.setItem('user_role', data.user.role)
-            document.cookie = 'logged-in=true; path=/; max-age=2592000;'
-            document.cookie = 'is_admin=true; path=/; max-age=2592000;'
-            if (data.user?.isSuperAdmin || targetLogin.toLowerCase() === 'admin') {
-               document.cookie = 'is_super_admin=true; path=/; max-age=2592000;'
-            }
+            localStorage.setItem('is_admin', data.user?.isAdmin ? 'true' : 'false')
+            localStorage.setItem('is_super_admin', data.user?.isSuperAdmin ? 'true' : 'false')
             window.dispatchEvent(new Event('auth-change'))
          }
 
-         toast.success('Bosh administrator sifatida muvaffaqiyatli kirdingiz!')
-         window.location.reload()
+         setLoginFormPassword('')
+         toast.success('Administrator sifatida muvaffaqiyatli kirdingiz!')
+         router.refresh()
       } catch (err: any) {
-         console.error('Quick admin login error:', err)
          setLoginError(err?.message || 'Kirishda xatolik yuz berdi')
          toast.error(err?.message || 'Kirishda xatolik yuz berdi')
       } finally {
@@ -663,15 +743,19 @@ export default function AdminDashboardPage() {
 
    // Logout
    async function handleLogout() {
-      await fetch('/api/auth/logout').catch(() => {})
+      await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
       if (typeof window !== 'undefined') {
-         localStorage.clear()
-         document.cookie = 'logged-in=; path=/; max-age=0;'
-         document.cookie = 'token=; path=/; max-age=0;'
-         document.cookie = 'is_admin=; path=/; max-age=0;'
-         document.cookie = 'is_super_admin=; path=/; max-age=0;'
+         localStorage.removeItem('logged_in')
+         localStorage.removeItem('user_name')
+         localStorage.removeItem('user_email')
+         localStorage.removeItem('user_phone')
+         localStorage.removeItem('user_image')
+         localStorage.removeItem('user_role')
+         localStorage.removeItem('is_admin')
+         localStorage.removeItem('is_super_admin')
          window.dispatchEvent(new Event('auth-change'))
-         window.location.assign('/login')
+         router.push('/login')
+         router.refresh()
       }
    }
 
@@ -710,47 +794,140 @@ export default function AdminDashboardPage() {
                   </p>
                </div>
 
-               {/* 1-Click Instant Login Button */}
-               <div className="space-y-3 p-4 rounded-2xl bg-[#1A1A18]/5 dark:bg-white/5 border border-neutral-200 dark:border-neutral-800 text-left">
-                  <div className="flex items-center justify-between">
-                     <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                        <Lock className="h-3.5 w-3.5 text-[#E3B04B]" />
-                        Bosh Administrator hisobi
-                     </span>
-                     <span className="text-[10px] font-mono uppercase bg-[#E3B04B]/20 text-[#E3B04B] px-2 py-0.5 rounded font-bold">
-                        Tayyor
-                     </span>
+               {adminSetupStatus.loading ? (
+                  <div className="py-8 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                     <Loader2 className="h-5 w-5 animate-spin text-[#E3B04B]" />
+                     <span className="text-xs">Admin holati tekshirilmoqda...</span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                     <div className="p-2 rounded-lg bg-white dark:bg-neutral-800 border">
-                        <span className="text-[10px] text-muted-foreground block">Login</span>
-                        <span className="font-mono font-bold text-foreground">admin</span>
-                     </div>
-                     <div className="p-2 rounded-lg bg-white dark:bg-neutral-800 border">
-                        <span className="text-[10px] text-muted-foreground block">Parol</span>
-                        <span className="font-mono font-bold text-foreground">20122012FF</span>
-                     </div>
-                  </div>
-
-                  <button
-                     type="button"
-                     onClick={() => handleQuickAdminLogin('admin', '20122012FF')}
-                     disabled={isQuickLoggingIn}
-                     className="w-full py-3 px-4 rounded-xl bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-black font-bold text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.99] disabled:opacity-50"
+               ) : !adminSetupStatus.configured ? (
+                  <form
+                     onSubmit={handleAdminSetup}
+                     className="space-y-3 p-4 rounded-2xl bg-[#1A1A18]/5 dark:bg-white/5 border border-neutral-200 dark:border-neutral-800 text-left"
                   >
-                     {isQuickLoggingIn ? (
-                        <>
-                           <Loader2 className="h-4 w-4 animate-spin" />
-                           <span>Kirilmoqda...</span>
-                        </>
-                     ) : (
-                        <>
-                           <Crown className="h-4 w-4 text-[#E3B04B]" />
-                           <span>Bosh Admin sifatida darhol kirish (1 bosishda)</span>
-                        </>
-                     )}
-                  </button>
-               </div>
+                     <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                           <ShieldCheck className="h-3.5 w-3.5 text-[#E3B04B]" />
+                           Birinchi martalik sozlash
+                        </span>
+                        <span className="text-[10px] font-mono uppercase bg-amber-500/15 text-amber-600 dark:text-amber-400 px-2 py-0.5 rounded font-bold">
+                           Parol o‘rnatilmagan
+                        </span>
+                     </div>
+                     <p className="text-xs text-muted-foreground leading-relaxed">
+                        Bosh administrator (<span className="font-mono font-semibold text-foreground">admin</span>) hisobi uchun kuchli parol o‘rnating (kamida 8 ta belgi).
+                     </p>
+                     <div className="space-y-2.5">
+                        <div>
+                           <label className="text-[11px] font-semibold text-foreground block mb-1">
+                              Yangi admin paroli
+                           </label>
+                           <input
+                              type="password"
+                              value={setupPassword}
+                              onChange={(e) => setSetupPassword(e.target.value)}
+                              placeholder="Kamida 8 ta belgi"
+                              minLength={8}
+                              required
+                              autoComplete="new-password"
+                              className="w-full h-10 px-3 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#E3B04B]"
+                           />
+                        </div>
+                        <div>
+                           <label className="text-[11px] font-semibold text-foreground block mb-1">
+                              Parolni tasdiqlang
+                           </label>
+                           <input
+                              type="password"
+                              value={setupConfirmPassword}
+                              onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                              placeholder="Parolni qayta kiriting"
+                              minLength={8}
+                              required
+                              autoComplete="new-password"
+                              className="w-full h-10 px-3 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#E3B04B]"
+                           />
+                        </div>
+                     </div>
+
+                     <button
+                        type="submit"
+                        disabled={isSettingUpAdmin}
+                        className="w-full py-3 px-4 rounded-xl bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-black font-bold text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.99] disabled:opacity-50"
+                     >
+                        {isSettingUpAdmin ? (
+                           <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>Saqlanmoqda...</span>
+                           </>
+                        ) : (
+                           <>
+                              <Crown className="h-4 w-4 text-[#E3B04B]" />
+                              <span>Parolni o‘rnatish va kirish</span>
+                           </>
+                        )}
+                     </button>
+                  </form>
+               ) : (
+                  <form
+                     onSubmit={handleAdminLogin}
+                     className="space-y-3 p-4 rounded-2xl bg-[#1A1A18]/5 dark:bg-white/5 border border-neutral-200 dark:border-neutral-800 text-left"
+                  >
+                     <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                           <Lock className="h-3.5 w-3.5 text-[#E3B04B]" />
+                           Administrator hisobiga kirish
+                        </span>
+                     </div>
+                     <div className="space-y-2.5">
+                        <div>
+                           <label className="text-[11px] font-semibold text-foreground block mb-1">
+                              Login yoki Email
+                           </label>
+                           <input
+                              type="text"
+                              value={loginFormLogin}
+                              onChange={(e) => setLoginFormLogin(e.target.value)}
+                              placeholder="admin"
+                              required
+                              autoComplete="username"
+                              className="w-full h-10 px-3 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#E3B04B]"
+                           />
+                        </div>
+                        <div>
+                           <label className="text-[11px] font-semibold text-foreground block mb-1">
+                              Parol
+                           </label>
+                           <input
+                              type="password"
+                              value={loginFormPassword}
+                              onChange={(e) => setLoginFormPassword(e.target.value)}
+                              placeholder="Parolingizni kiriting"
+                              required
+                              autoComplete="current-password"
+                              className="w-full h-10 px-3 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-sm focus:outline-none focus:ring-2 focus:ring-[#E3B04B]"
+                           />
+                        </div>
+                     </div>
+
+                     <button
+                        type="submit"
+                        disabled={isQuickLoggingIn}
+                        className="w-full py-3 px-4 rounded-xl bg-[#1A1A18] hover:bg-[#2A2A26] dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-black font-bold text-sm transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.99] disabled:opacity-50"
+                     >
+                        {isQuickLoggingIn ? (
+                           <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <span>Kirilmoqda...</span>
+                           </>
+                        ) : (
+                           <>
+                              <Crown className="h-4 w-4 text-[#E3B04B]" />
+                              <span>Admin paneliga kirish</span>
+                           </>
+                        )}
+                     </button>
+                  </form>
+               )}
 
 
 
@@ -1399,15 +1576,15 @@ export default function AdminDashboardPage() {
                               {/* Price */}
                               <div className="space-y-1.5">
                                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                                    Kunlik narx ($ / kun) *
+                                    Kunlik narx (so‘m / kun) *
                                  </label>
                                  <div className="relative">
-                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-xs">$</span>
+                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-[11px] font-medium">so‘m</span>
                                     <input
                                        type="number"
                                        required
-                                       step="0.01"
-                                       min="1"
+                                       step="1000"
+                                       min="1000"
                                        value={prodPrice}
                                        onChange={(e) => {
                                           setProdPrice(e.target.value)
@@ -1415,8 +1592,8 @@ export default function AdminDashboardPage() {
                                              setProdDeposit(String(Math.round(Number(e.target.value) * 0.5)))
                                           }
                                        }}
-                                       placeholder="69.99"
-                                       className="w-full pl-7 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                       placeholder="150 000"
+                                       className="w-full pl-12 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
                                     />
                                  </div>
                               </div>
@@ -1424,17 +1601,17 @@ export default function AdminDashboardPage() {
                               {/* Deposit */}
                               <div className="space-y-1.5">
                                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                                    Garov (Zalog) summasi ($)
+                                    Garov (Zalog) summasi (so‘m)
                                  </label>
                                  <div className="relative">
-                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-xs">$</span>
+                                    <span className="absolute left-3 top-2.5 text-muted-foreground text-[11px] font-medium">so‘m</span>
                                     <input
                                        type="number"
-                                       step="0.01"
+                                       step="1000"
                                        value={prodDeposit}
                                        onChange={(e) => setProdDeposit(e.target.value)}
-                                       placeholder="35.00"
-                                       className="w-full pl-7 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
+                                       placeholder="75 000"
+                                       className="w-full pl-12 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/60 text-foreground focus:outline-hidden focus:border-[#E3B04B]"
                                     />
                                  </div>
                               </div>
@@ -1483,11 +1660,11 @@ export default function AdminDashboardPage() {
                               {/* Discount */}
                               <div className="space-y-1.5">
                                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider block">
-                                    Chegirma ($ / kun)
+                                    Chegirma (so‘m / kun)
                                  </label>
                                  <input
                                     type="number"
-                                    step="0.01"
+                                    step="1000"
                                     min="0"
                                     value={prodDiscount}
                                     onChange={(e) => setProdDiscount(e.target.value)}
@@ -1765,12 +1942,12 @@ export default function AdminDashboardPage() {
 
                                           {/* Price */}
                                           <td className="py-3 px-4 font-mono font-bold text-foreground">
-                                             ${p.price} <span className="text-[10px] font-normal text-muted-foreground">/ kun</span>
+                                             {formatPrice(p.price)} <span className="text-[10px] font-normal text-muted-foreground">/ kun</span>
                                           </td>
 
                                           {/* Deposit */}
                                           <td className="py-3 px-4 font-mono text-muted-foreground">
-                                             ${p.deposit || Math.round(p.price * 0.5)}
+                                             {formatPrice(p.deposit || Math.round(Number(p.price) * 0.5))}
                                           </td>
 
                                           {/* Stock */}
@@ -2231,16 +2408,11 @@ export default function AdminDashboardPage() {
                                        <span className="block text-[10px] text-muted-foreground">({rent.days} kun)</span>
                                     </td>
                                     <td className="py-3 px-3 font-mono">
-                                       <span>${rent.dailyPrice}/kun</span>
-                                       <span className="block text-[10px] text-muted-foreground">Zalog: ${rent.deposit}</span>
+                                       <span>{formatPrice(rent.dailyPrice)}/kun</span>
+                                       <span className="block text-[10px] text-muted-foreground">Zalog: {formatPrice(rent.deposit)}</span>
                                     </td>
                                     <td className="py-3 px-3 font-mono font-bold text-foreground">
-                                       <span>${rent.totalAmount}</span>
-                                       {rent.paidAmountUzs && (
-                                          <span className="block text-[10px] text-emerald-600 font-normal">
-                                             {rent.paidAmountUzs.toLocaleString()} so‘m
-                                          </span>
-                                       )}
+                                       <span>{formatPrice(rent.totalAmount)}</span>
                                     </td>
                                     <td className="py-3 px-3">
                                        <span className={cn(

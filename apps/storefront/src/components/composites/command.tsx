@@ -23,6 +23,7 @@ import {
    CommandSeparator,
 } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
+import { formatPrice } from '@/lib/currency'
 
 interface ProductItem {
    id: string
@@ -215,7 +216,7 @@ export function CommandMenu({ ...props }: any) {
 
                               <div className="text-right shrink-0">
                                  <div className="font-bold font-mono text-xs sm:text-sm text-foreground">
-                                    ${price.toFixed(2)}
+                                    {formatPrice(price)}
                                  </div>
                                  <span className="text-[10px] text-muted-foreground block">/kunlik arenda</span>
                               </div>

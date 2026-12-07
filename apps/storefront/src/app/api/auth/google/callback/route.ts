@@ -1,5 +1,6 @@
 import { signJWT } from '@/lib/jwt'
 import prisma from '@/lib/prisma'
+import { setSessionCookies } from '@/lib/server-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import {
    findUserByEmail,
@@ -8,6 +9,8 @@ import {
    isUserAdmin,
    isUserSuperAdmin,
 } from '@/lib/users-store'
+
+export const dynamic = 'force-dynamic'
 
 function getGoogleClientId(): string {
    return (
@@ -23,33 +26,60 @@ function getGoogleClientSecret(): string {
    return process.env.GOOGLE_OAUTH_SECRET || process.env.GOOGLE_CLIENT_SECRET || ''
 }
 
+function safeJsonForScript(value: unknown): string {
+   return JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029')
+}
+
+function escapeHtml(value: string): string {
+   return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+}
+
+function renderErrorHtml(errorMessage: string, status: number): NextResponse {
+   const safeErrorScript = safeJsonForScript(errorMessage)
+   const safeErrorText = escapeHtml(errorMessage)
+   return new NextResponse(
+      `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Google Autentifikatsiya Xatosi</title></head>
+<body style="font-family: sans-serif; text-align: center; padding: 40px;">
+   <script>
+      (function () {
+         var errText = ${safeErrorScript};
+         if (window.opener) {
+            window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', error: errText }, window.location.origin);
+            window.close();
+         } else {
+            window.location.href = '/login?error=' + encodeURIComponent(errText);
+         }
+      })();
+   </script>
+   <p>Google orqali kirishda xatolik: ${safeErrorText}</p>
+</body>
+</html>`,
+      {
+         status,
+         headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      }
+   )
+}
+
 export async function GET(req: NextRequest) {
    const { searchParams } = new URL(req.url)
    const code = searchParams.get('code')
    const error = searchParams.get('error')
 
    if (error || !code) {
-      return new NextResponse(
-         `<!DOCTYPE html>
-         <html>
-         <head><title>Google Autentifikatsiya Xatosi</title></head>
-         <body style="font-family: sans-serif; text-align: center; padding: 40px;">
-            <script>
-               if (window.opener) {
-                  window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', error: '${error || 'Kod olinmadi'}' }, '*');
-                  window.close();
-               } else {
-                  window.location.href = '/login?error=' + encodeURIComponent('${error || 'google_auth_failed'}');
-               }
-            </script>
-            <p>Google orqali kirishda xatolik yuz berdi. Ushbu oyna yopilmoqda...</p>
-         </body>
-         </html>`,
-         {
-            status: 400,
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-         }
-      )
+      return renderErrorHtml(error || 'Kod olinmadi', 400)
    }
 
    try {
@@ -58,7 +88,6 @@ export async function GET(req: NextRequest) {
       const clientId = getGoogleClientId()
       const clientSecret = getGoogleClientSecret()
 
-      // Exchange code for tokens
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
          method: 'POST',
          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -80,7 +109,6 @@ export async function GET(req: NextRequest) {
       const tokenData = await tokenRes.json()
       const accessToken = tokenData.access_token
 
-      // Fetch user profile from Google UserInfo
       const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
          headers: { Authorization: `Bearer ${accessToken}` },
       })
@@ -99,7 +127,6 @@ export async function GET(req: NextRequest) {
          throw new Error('Yaroqli Google email topilmadi')
       }
 
-      // Check or register user
       let user = findUserByEmail(normalizedEmail)
       if (user) {
          user =
@@ -112,14 +139,13 @@ export async function GET(req: NextRequest) {
          user = registerUser({
             name: customerName,
             email: normalizedEmail,
-            password: 'google_oauth_' + Math.random().toString(36).substring(2, 10),
+            password: 'google_oauth_' + Math.random().toString(36).substring(2, 12),
          })
          if (customerImage) {
             updateUser(user.id, { image: customerImage })
          }
       }
 
-      // Upsert in Prisma
       try {
          await prisma.user.upsert({
             where: { email: normalizedEmail },
@@ -158,7 +184,8 @@ export async function GET(req: NextRequest) {
          isSuperAdmin: isSuper,
       }
 
-      // Return HTML response that signals window.opener and closes popup or redirects
+      const safeUserPayload = safeJsonForScript(userPayload)
+
       const html = `<!DOCTYPE html>
 <html>
 <head>
@@ -172,12 +199,12 @@ export async function GET(req: NextRequest) {
    </div>
    <script>
       try {
-         const user = ${JSON.stringify(userPayload)};
+         var user = ${safeUserPayload};
          if (window.opener) {
             window.opener.postMessage({
                type: 'GOOGLE_AUTH_SUCCESS',
                user: user
-            }, '*');
+            }, window.location.origin);
             setTimeout(function() { window.close(); }, 300);
          } else {
             window.location.href = user.isAdmin ? '/admin' : '/';
@@ -194,64 +221,17 @@ export async function GET(req: NextRequest) {
          headers: { 'Content-Type': 'text/html; charset=utf-8' },
       })
 
-      // Set cookies
-      response.cookies.set({
-         name: 'token',
-         value: token,
-         httpOnly: true,
-         path: '/',
-         secure: process.env.NODE_ENV !== 'development',
+      setSessionCookies(response, {
+         token,
          maxAge: tokenMaxAge,
-         sameSite: 'lax',
-      })
-
-      response.cookies.set({
-         name: 'logged-in',
-         value: 'true',
-         path: '/',
-         maxAge: tokenMaxAge,
-         sameSite: 'lax',
-      })
-
-      response.cookies.set({
-         name: 'is_admin',
-         value: isAdmin ? 'true' : 'false',
-         path: '/',
-         maxAge: tokenMaxAge,
-         sameSite: 'lax',
-      })
-
-      response.cookies.set({
-         name: 'is_super_admin',
-         value: isSuper ? 'true' : 'false',
-         path: '/',
-         maxAge: tokenMaxAge,
-         sameSite: 'lax',
+         isAdmin,
+         isSuperAdmin: isSuper,
+         req,
       })
 
       return response
    } catch (err: any) {
       console.error('[Google Callback Route Error]:', err)
-      return new NextResponse(
-         `<!DOCTYPE html>
-         <html>
-         <head><title>Google Autentifikatsiya Xatosi</title></head>
-         <body style="font-family: sans-serif; text-align: center; padding: 40px;">
-            <script>
-               if (window.opener) {
-                  window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', error: '${err?.message || 'Kirishda xatolik'}' }, '*');
-                  window.close();
-               } else {
-                  window.location.href = '/login?error=' + encodeURIComponent('${err?.message || 'failed'}');
-               }
-            </script>
-            <p>Google orqali kirishda xatolik: ${err?.message || 'Noma’lum xatolik'}</p>
-         </body>
-         </html>`,
-         {
-            status: 500,
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-         }
-      )
+      return renderErrorHtml(err?.message || 'Kirishda xatolik', 500)
    }
 }

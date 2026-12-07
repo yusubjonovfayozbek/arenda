@@ -9,10 +9,40 @@ import {
    getAllBrands,
 } from '@/lib/products-store'
 import prisma from '@/lib/prisma'
+import { requireAdmin } from '@/lib/server-auth'
+
+export const dynamic = 'force-dynamic'
 
 export async function GET(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
-      const products = getAllProducts()
+      let products = getAllProducts()
+      try {
+         const dbProducts = await prisma.product.findMany({
+            include: {
+               brand: true,
+               categories: true,
+            },
+         })
+         if (Array.isArray(dbProducts) && dbProducts.length > 0) {
+            const productMap = new Map<string, any>()
+            products.forEach((p: any) => productMap.set(p.id, p))
+            dbProducts.forEach((p: any) => {
+               const existing = productMap.get(p.id)
+               productMap.set(p.id, {
+                  ...(existing || {}),
+                  ...p,
+                  deposit: p.deposit || p.metadata?.deposit || existing?.deposit || Math.round(Number(p.price) * 0.5),
+               })
+            })
+            products = Array.from(productMap.values())
+         }
+      } catch (dbErr) {
+         // Fallback to in-memory/disk products
+      }
+
       const categories = getAllCategories()
       const brands = getAllBrands()
 
@@ -23,8 +53,8 @@ export async function GET(req: NextRequest) {
          brands,
          stats: {
             totalProducts: products.length,
-            availableCount: products.filter((p) => p.isAvailable).length,
-            featuredCount: products.filter((p) => p.isFeatured).length,
+            availableCount: products.filter((p: any) => p.isAvailable).length,
+            featuredCount: products.filter((p: any) => p.isFeatured).length,
          },
       })
    } catch (error: any) {
@@ -37,6 +67,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const {
@@ -81,25 +114,74 @@ export async function POST(req: NextRequest) {
          isAvailable: isAvailable !== false,
       })
 
-      // Attempt PostgreSQL prisma sync if available
+      // Persist directly to Prisma / PostgreSQL
       try {
-         await prisma.product.create({
-            data: {
+         // Ensure brand exists in PostgreSQL
+         const bId = newProduct.brandId || 'brand_bkid'
+         if (newProduct.brand) {
+            await prisma.brand.upsert({
+               where: { id: bId },
+               update: { title: newProduct.brand.title },
+               create: {
+                  id: bId,
+                  title: newProduct.brand.title || 'Brand',
+                  description: newProduct.brand.description,
+                  logo: newProduct.brand.logo,
+               },
+            }).catch(() => {})
+         }
+
+         // Ensure categories exist in PostgreSQL
+         const catList = newProduct.categories || []
+         for (const cat of catList) {
+            await prisma.category.upsert({
+               where: { id: cat.id },
+               update: { title: cat.title },
+               create: {
+                  id: cat.id,
+                  title: cat.title,
+                  description: cat.description,
+               },
+            }).catch(() => {})
+         }
+
+         await prisma.product.upsert({
+            where: { id: newProduct.id },
+            update: {
+               title: newProduct.title,
+               price: newProduct.price,
+               discount: newProduct.discount,
+               deposit: newProduct.deposit || 0,
+               stock: newProduct.stock,
+               description: newProduct.description,
+               images: newProduct.images,
+               isAvailable: newProduct.isAvailable,
+               isFeatured: newProduct.isFeatured,
+               brandId: bId,
+               categories: catList.length > 0 ? {
+                  set: catList.map((c: any) => ({ id: c.id })),
+               } : undefined,
+            },
+            create: {
                id: newProduct.id,
                title: newProduct.title,
                price: newProduct.price,
                discount: newProduct.discount,
-               deposit: newProduct.deposit,
+               deposit: newProduct.deposit || 0,
                stock: newProduct.stock,
                description: newProduct.description,
                images: newProduct.images,
-               isFeatured: newProduct.isFeatured,
                isAvailable: newProduct.isAvailable,
-               isPhysical: true,
+               isFeatured: newProduct.isFeatured,
+               brandId: bId,
+               categories: catList.length > 0 ? {
+                  connect: catList.map((c: any) => ({ id: c.id })),
+               } : undefined,
             },
          })
+         console.log(`[AdminProducts POST] Successfully persisted product "${newProduct.title}" to PostgreSQL`)
       } catch (dbErr) {
-         // in-memory & disk persistence is authoritative
+         console.warn('[DB] Prisma product sync skipped:', dbErr)
       }
 
       return NextResponse.json({
@@ -118,6 +200,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const { id, ...updates } = body
@@ -137,6 +222,24 @@ export async function PUT(req: NextRequest) {
          )
       }
 
+      // Persist update to Prisma / PostgreSQL
+      try {
+         await prisma.product.update({
+            where: { id },
+            data: {
+               ...(updates.title ? { title: String(updates.title).trim() } : {}),
+               ...(updates.price ? { price: Number(updates.price) } : {}),
+               ...(updates.discount !== undefined ? { discount: Number(updates.discount) } : {}),
+               ...(updates.deposit !== undefined ? { deposit: Number(updates.deposit) } : {}),
+               ...(updates.stock !== undefined ? { stock: Number(updates.stock) } : {}),
+               ...(updates.isAvailable !== undefined ? { isAvailable: Boolean(updates.isAvailable) } : {}),
+               ...(updates.isFeatured !== undefined ? { isFeatured: Boolean(updates.isFeatured) } : {}),
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma product update skipped:', dbErr)
+      }
+
       return NextResponse.json({
          status: 'success',
          message: 'Mahsulot muvaffaqiyatli yangilandi',
@@ -153,6 +256,9 @@ export async function PUT(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const { searchParams } = new URL(req.url)
       const id = searchParams.get('id')
@@ -170,6 +276,15 @@ export async function DELETE(req: NextRequest) {
             { status: 'error', message: 'Mahsulot topilmadi yoki o‘chirib bo‘lmadi' },
             { status: 404 }
          )
+      }
+
+      // Delete from Prisma / PostgreSQL
+      try {
+         await prisma.product.delete({
+            where: { id },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma product delete skipped:', dbErr)
       }
 
       return NextResponse.json({

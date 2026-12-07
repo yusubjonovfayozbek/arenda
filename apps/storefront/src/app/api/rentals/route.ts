@@ -1,11 +1,14 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { verifyOriginForMutation } from '@/lib/server-auth'
 import {
    getAllRentals,
    getRentalsByProductId,
    isRangeAvailable,
    createNewRental,
 } from '@/lib/rentals-store'
+
+export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
    const { searchParams } = new URL(request.url)
@@ -27,11 +30,25 @@ export async function GET(request: Request) {
    }
 
    // Faqat to‘lovi to‘liq amalga oshirilgan arendalar ko‘rinadi
-   const paidRentals = getAllRentals().filter((r) => r.paymentStatus === 'PAID')
+   let paidRentals = getAllRentals().filter((r) => r.paymentStatus === 'PAID')
+   try {
+      const dbRentals = await prisma.rental.findMany({
+         where: { paymentStatus: 'PAID' },
+         orderBy: { createdAt: 'desc' },
+      })
+      if (Array.isArray(dbRentals) && dbRentals.length > 0) {
+         paidRentals = dbRentals
+      }
+   } catch {
+      // Fallback to in-memory
+   }
    return NextResponse.json(paidRentals)
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
+   const originError = verifyOriginForMutation(request)
+   if (originError) return originError
+
    try {
       const body = await request.json()
       const {
@@ -117,10 +134,12 @@ export async function POST(request: Request) {
       const days = Math.max(1, Math.round(diffTime / (1000 * 60 * 60 * 24)) + 1)
 
       const dailyPrice = product.discount > 0 ? product.price - product.discount : product.price
-      // Deposit (zalog puli): 50% of 1 day rent or at least $30
-      const deposit = Math.max(30, Math.round(dailyPrice * 0.5))
-      const rentTotal = Number((days * dailyPrice).toFixed(2))
-      const totalAmount = Number((rentTotal + deposit).toFixed(2))
+      // Deposit (zalog puli): product deposit or 50% of 1 day rent
+      const deposit = product.deposit && product.deposit > 0
+         ? product.deposit
+         : Math.max(50000, Math.round(dailyPrice * 0.5))
+      const rentTotal = days * dailyPrice
+      const totalAmount = rentTotal + deposit
 
       // Create booking with payment information
       const newRental = createNewRental({
@@ -143,9 +162,38 @@ export async function POST(request: Request) {
          paymentStatus: paymentStatus || 'PAID',
          transactionId: transactionId || `PAYME_${Date.now()}`,
          paidAt: paymentStatus === 'PAID' ? new Date().toISOString() : undefined,
-         paidAmountUzs: paidAmountUzs || Math.round(totalAmount * 12850),
+         paidAmountUzs: Number(paidAmountUzs) > 0 ? Math.round(Number(paidAmountUzs)) : Math.round(totalAmount),
          paymeReceiptUrl: paymeReceiptUrl || undefined,
       })
+
+      // Persist directly to Prisma / PostgreSQL
+      try {
+         await prisma.rental.create({
+            data: {
+               id: newRental.id,
+               productId: newRental.productId,
+               productTitle: newRental.productTitle,
+               productImage: newRental.productImage,
+               customerName: newRental.customerName,
+               customerEmail: newRental.customerEmail,
+               customerPhone: newRental.customerPhone,
+               startDate: newRental.startDate,
+               endDate: newRental.endDate,
+               days: newRental.days,
+               dailyPrice: newRental.dailyPrice,
+               deposit: newRental.deposit,
+               totalAmount: newRental.totalAmount,
+               status: newRental.status,
+               isDepositRefunded: newRental.isDepositRefunded,
+               paymentMethod: newRental.paymentMethod,
+               paymentStatus: newRental.paymentStatus,
+               transactionId: newRental.transactionId,
+               paidAmountUzs: newRental.paidAmountUzs,
+            },
+         })
+      } catch (dbErr) {
+         console.warn('[DB] Prisma rental sync skipped:', dbErr)
+      }
 
       return NextResponse.json(newRental, { status: 201 })
    } catch (error) {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { verifyJWT } from '@/lib/jwt'
 import { findUserById, isUserAdmin, isUserSuperAdmin, getAllowedAdminEmails, normalizeEmail } from '@/lib/users-store'
 
+export const dynamic = 'force-dynamic'
+
 async function getAuthenticatedUser(req: NextRequest) {
    let token = req.cookies.get('token')?.value
    if (!token && req.headers.get('Authorization')?.startsWith('Bearer ')) {
