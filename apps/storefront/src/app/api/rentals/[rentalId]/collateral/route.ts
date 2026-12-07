@@ -101,7 +101,7 @@ export async function POST(
       }
 
       const existing = await prisma.rentalCollateralOffer.findFirst({
-         where: { rentalId: rental.id, status: { not: 'REJECTED' } },
+         where: { rentalId: rental.id, status: { in: ['SUBMITTED', 'ACCEPTED'] } },
          select: { id: true },
       })
       if (existing) {
