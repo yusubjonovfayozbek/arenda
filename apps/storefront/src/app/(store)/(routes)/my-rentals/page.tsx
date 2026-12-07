@@ -153,7 +153,7 @@ function CollateralPanel({ rental }: { rental: RentalRecord }) {
       reader.readAsDataURL(file)
    }
 
-   const activeOffer = offers.find((offer) => offer.status !== 'REJECTED')
+   const activeOffer = offers.find((offer) => offer.status === 'SUBMITTED' || offer.status === 'ACCEPTED')
    const statusLabels: Record<string, string> = {
       SUBMITTED: 'Ko‘rib chiqilmoqda',
       ACCEPTED: 'Qabul qilindi',
