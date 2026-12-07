@@ -104,6 +104,7 @@ model Product {
 
   price    Float @default(100)
   discount Float @default(0)
+  deposit  Float @default(0)
   stock    Int   @default(0)
 
   isPhysical  Boolean @default(true)
@@ -374,3 +375,55 @@ model Banner {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model Rental {
+  id                  String    @id @default(cuid())
+  userId              String?
+  productId           String
+  productTitle        String
+  productImage        String
+  customerName        String
+  customerEmail       String
+  customerPhone       String
+  startDate           String
+  endDate             String
+  days                Int       @default(1)
+  dailyPrice          Float     @default(0)
+  deposit             Float     @default(0)
+  totalAmount         Float     @default(0)
+  status              String    @default("PENDING")
+  isDepositRefunded   Boolean   @default(false)
+  depositRefundedAt   DateTime?
+  depositRefundAmount Float?
+
+  renterAgreed        Boolean   @default(false)
+  renterAgreedAt      DateTime?
+  agreementDetails    Json?
+  handoverPhotos      String[]
+  handoverNotes       String?
+  handedOverAt        DateTime?
+  returnPhotos        String[]
+  returnNotes         String?
+  returnedAt          DateTime?
+
+  paymentMethod         String    @default("cash")
+  paymentStatus         String    @default("AWAITING_CASH_PAYMENT")
+  paymentProvider       String?
+  transactionId         String?   @unique
+  providerTransactionId String?
+  paidAt                DateTime?
+  paidAmountUzs         Float?
+  paymeReceiptUrl       String?
+  paymentMetadata       Json?
+  expiresAt             DateTime?
+
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([customerEmail])
+  @@index([customerPhone])
+  @@index([productId, startDate, endDate])
+  @@index([paymentStatus])
+}
+

@@ -1,8 +1,7 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import {
-   CreditCard,
    CheckCircle2,
    AlertCircle,
    Loader2,
@@ -11,18 +10,35 @@ import {
    X,
    Copy,
    Check,
-   Smartphone,
-   Receipt as ReceiptIcon,
-   Sparkles,
+   Banknote,
    Lock,
    ExternalLink,
+   RefreshCw,
+   LogIn,
+   Clock,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'react-hot-toast'
 import Link from 'next/link'
+import { formatPrice } from '@/lib/currency'
+import type { PaymentMethodType, PaymentStatusType, RentalRecord } from '@/types/rental'
+
+interface ProviderAvailabilityResponse {
+   databaseConfigured: boolean
+   providers: {
+      payme: { configured: boolean; mode: string }
+      click: { configured: boolean; mode: string }
+      uzum: { configured: boolean; mode: string }
+      cash: { configured: boolean; mode: string }
+   }
+}
+
+interface CheckoutLinkItem {
+   rental: RentalRecord
+   checkoutUrl: string
+   amountUzs: number
+}
 
 interface PaymeCheckoutDialogProps {
    isOpen: boolean
@@ -32,11 +48,27 @@ interface PaymeCheckoutDialogProps {
    customerName: string
    customerPhone: string
    customerEmail?: string
-   initialMethod?: string
-   onPaymentSuccess: (paymentData: any) => void
+   initialMethod?: PaymentMethodType
+   authenticated?: boolean
+   onCreateRentals: (method: PaymentMethodType) => Promise<RentalRecord[]>
 }
 
-const UZS_RATE = 12850
+const PROVIDER_LABELS: Record<PaymentMethodType, string> = {
+   payme: 'Payme',
+   click: 'CLICK',
+   uzum: 'Uzum Bank',
+   cash: 'Naqd pul',
+}
+
+const PAYMENT_STATUS_LABELS: Record<PaymentStatusType, string> = {
+   AWAITING_PAYMENT: 'Onlayn to‘lov kutilmoqda',
+   AWAITING_CASH_PAYMENT: 'Naqd to‘lov kutilmoqda',
+   PROCESSING: 'To‘lov tekshirilmoqda',
+   PAID: 'To‘langan',
+   FAILED: 'To‘lov amalga oshmadi',
+   CANCELLED: 'Bekor qilingan',
+   REFUNDED: 'Qaytarilgan',
+}
 
 export function PaymeCheckoutDialog({
    isOpen,
@@ -45,78 +77,81 @@ export function PaymeCheckoutDialog({
    items,
    customerName,
    customerPhone,
-   customerEmail,
-   initialMethod,
-   onPaymentSuccess,
+   initialMethod = 'cash',
+   authenticated = true,
+   onCreateRentals,
 }: PaymeCheckoutDialogProps) {
-   const [paymentMethod, setPaymentMethod] = useState<'payme_card' | 'payme_app' | 'click' | 'uzum'>('payme_card')
-   const [step, setStep] = useState<'CARD_INPUT' | 'OTP_INPUT' | 'RECEIPT'>('CARD_INPUT')
+   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>(initialMethod)
+   const [step, setStep] = useState<'SELECT' | 'EXTERNAL_CHECKOUT' | 'CASH_RESERVED' | 'PAID_CONFIRMED'>('SELECT')
 
-   React.useEffect(() => {
-      if (initialMethod === 'click') {
-         setPaymentMethod('click')
-      } else if (initialMethod === 'uzum') {
-         setPaymentMethod('uzum')
-      } else {
-         setPaymentMethod('payme_card')
-      }
-      setStep('CARD_INPUT')
-      setErrorMessage(null)
-      setOtpCode('')
-      setPaymeCheckoutUrl(null)
-      setCopied(false)
-   }, [isOpen, initialMethod])
+   const [providersInfo, setProvidersInfo] = useState<ProviderAvailabilityResponse | null>(null)
+   const [loadingProviders, setLoadingProviders] = useState(false)
 
-   // Card details
-   const [cardNumber, setCardNumber] = useState('')
-   const [cardExpiry, setCardExpiry] = useState('')
-   const [otpCode, setOtpCode] = useState('')
-   const [demoOtp, setDemoOtp] = useState('7777')
-
-   // Loading and errors
    const [loading, setLoading] = useState(false)
+   const [checkingStatusId, setCheckingStatusId] = useState<string | null>(null)
    const [errorMessage, setErrorMessage] = useState<string | null>(null)
-   const [receiptData, setReceiptData] = useState<any | null>(null)
-   const [paymeCheckoutUrl, setPaymeCheckoutUrl] = useState<string | null>(null)
-   const [copied, setCopied] = useState(false)
+   const [createdRentals, setCreatedRentals] = useState<RentalRecord[]>([])
+   const [checkoutLinks, setCheckoutLinks] = useState<CheckoutLinkItem[]>([])
+   const [copiedId, setCopiedId] = useState<string | null>(null)
+
+   useEffect(() => {
+      if (!isOpen) return
+      setPaymentMethod(initialMethod || 'cash')
+      setStep('SELECT')
+      setErrorMessage(null)
+      setCreatedRentals([])
+      setCheckoutLinks([])
+      setCopiedId(null)
+
+      let active = true
+      async function fetchProviders() {
+         try {
+            setLoadingProviders(true)
+            const res = await fetch('/api/payments/providers', { cache: 'no-store' })
+            if (res.ok && active) {
+               const data = await res.json()
+               setProvidersInfo(data)
+            }
+         } catch {
+            // ignore
+         } finally {
+            if (active) setLoadingProviders(false)
+         }
+      }
+      fetchProviders()
+
+      return () => {
+         active = false
+      }
+   }, [isOpen, initialMethod])
 
    if (!isOpen) return null
 
-   const amountUzs = amountUsd >= 1000 ? Math.round(amountUsd) : Math.round(amountUsd * UZS_RATE)
-   const formattedUzs = amountUzs.toLocaleString('uz-UZ')
-
-   // Format card number with spaces (0000 0000 0000 0000)
-   const handleCardNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value.replace(/\D/g, '').slice(0, 16)
-      const formatted = raw.replace(/(\d{4})/g, '$1 ').trim()
-      setCardNumber(formatted)
+   const formattedAmount = formatPrice(amountUsd)
+   const dbReady = providersInfo ? providersInfo.databaseConfigured : true
+   const isProviderConfigured = (method: PaymentMethodType) => {
+      if (method === 'cash') return true
+      if (!providersInfo) return false
+      return Boolean(providersInfo.providers?.[method]?.configured)
    }
 
-   // Format card expiry (MM/YY)
-   const handleExpiryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value.replace(/\D/g, '').slice(0, 4)
-      if (raw.length >= 2) {
-         setCardExpiry(`${raw.slice(0, 2)}/${raw.slice(2)}`)
-      } else {
-         setCardExpiry(raw)
-      }
-   }
-
-   // Detect card brand
-   const cleanNum = cardNumber.replace(/\D/g, '')
-   const isUzcard = cleanNum.startsWith('8600')
-   const isHumo = cleanNum.startsWith('9860')
-   const cardBrand = isUzcard ? 'Uzcard' : isHumo ? 'Humo' : 'Bank kartasi'
-
-   // 1. Submit card and request SMS OTP
-   const handleSendOtp = async (e: React.FormEvent) => {
-      e.preventDefault()
-      if (cleanNum.length < 16) {
-         setErrorMessage('Karta raqami 16 ta raqamdan iborat bo‘lishi kerak.')
+   async function handleProceed() {
+      if (!authenticated) {
+         setErrorMessage('Buyurtmani rasmiylashtirish uchun avval tizimga kiring.')
          return
       }
-      if (cardExpiry.length < 5) {
-         setErrorMessage('Karta amal qilish muddatini kiriting (OO/YY).')
+
+      if (!dbReady) {
+         setErrorMessage(
+            'PostgreSQL ma’lumotlar bazasi (DATABASE_URL) ulanmagan. Sozlamalarda DATABASE_URL kiritilmaguncha buyurtma yaratib bo‘lmaydi.'
+         )
+         return
+      }
+
+      if (paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod)) {
+         setErrorMessage(
+            `${PROVIDER_LABELS[paymentMethod]} merchant sozlamalari kiritilmagan. Iltimos, "Naqd pul" usulini tanlang yoki server sozlamalarida provayder kalitlarini kiriting.`
+         )
          return
       }
 
@@ -124,150 +159,100 @@ export function PaymeCheckoutDialog({
          setLoading(true)
          setErrorMessage(null)
 
-         const res = await fetch('/api/payments/payme', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               action: 'card_send_otp',
-               cardNumber: cleanNum,
-               cardExpiry,
-               amountUsd,
-               customerPhone,
-            }),
-         })
+         const rentals = await onCreateRentals(paymentMethod)
+         if (!rentals || rentals.length === 0) {
+            throw new Error('Buyurtma yaratilmadi.')
+         }
+         setCreatedRentals(rentals)
 
-         const data = await res.json()
+         if (paymentMethod === 'cash') {
+            setStep('CASH_RESERVED')
+            toast.success('Buyurtma naqd to‘lov uchun band qilindi!')
+            return
+         }
+
+         const links: CheckoutLinkItem[] = []
+         for (const rental of rentals) {
+            const payRes = await fetch(`/api/payments/${paymentMethod}`, {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify({ rentalId: rental.id }),
+            })
+            const payData = await payRes.json().catch(() => ({}))
+            if (!payRes.ok || !payData.checkoutUrl) {
+               throw new Error(
+                  payData.error || `${PROVIDER_LABELS[paymentMethod]} to‘lov havolasini yaratib bo‘lmadi.`
+               )
+            }
+            links.push({
+               rental,
+               checkoutUrl: payData.checkoutUrl,
+               amountUzs: Number(payData.amountUzs || rental.paidAmountUzs || 0),
+            })
+         }
+
+         setCheckoutLinks(links)
+         setStep('EXTERNAL_CHECKOUT')
+      } catch (err: any) {
+         setErrorMessage(err?.message || 'Buyurtmani rasmiylashtirishda xatolik yuz berdi.')
+      } finally {
+         setLoading(false)
+      }
+   }
+
+   async function handleCheckRentalPaymentStatus(rentalId: string) {
+      try {
+         setCheckingStatusId(rentalId)
+         const res = await fetch(`/api/rentals/${rentalId}`, { cache: 'no-store' })
+         const data: RentalRecord & { error?: string } = await res.json().catch(() => ({} as any))
          if (!res.ok) {
-            throw new Error(data.error || 'SMS kod yuborishda xatolik')
+            throw new Error(data.error || 'Holatni tekshirib bo‘lmadi')
          }
 
-         setDemoOtp(data.testOtp || '7777')
-         setStep('OTP_INPUT')
+         setCreatedRentals((prev) => prev.map((r) => (r.id === rentalId ? data : r)))
+         setCheckoutLinks((prev) =>
+            prev.map((item) => (item.rental.id === rentalId ? { ...item, rental: data } : item))
+         )
+
+         if (data.paymentStatus === 'PAID') {
+            toast.success('To‘lov tasdiqlandi!')
+            setStep('PAID_CONFIRMED')
+         } else {
+            toast(`Joriy holat: ${PAYMENT_STATUS_LABELS[data.paymentStatus] || data.paymentStatus}`)
+         }
       } catch (err: any) {
-         setErrorMessage(err.message || 'Xatolik yuz berdi')
+         toast.error(err?.message || 'Holatni tekshirishda xatolik')
       } finally {
-         setLoading(false)
+         setCheckingStatusId(null)
       }
    }
 
-   // 2. Verify OTP & Finalize Payme payment
-   const handleVerifyOtp = async (e: React.FormEvent) => {
-      e.preventDefault()
-      if (!otpCode.trim()) {
-         setErrorMessage('SMS orqali yuborilgan kodni kiriting.')
-         return
-      }
-
+   async function handleCopyUrl(id: string, url: string) {
       try {
-         setLoading(true)
-         setErrorMessage(null)
-
-         const res = await fetch('/api/payments/payme', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               action: 'card_verify_otp',
-               otp: otpCode.trim(),
-               cardNumber: cleanNum,
-               amountUsd,
-            }),
-         })
-
-         const data = await res.json()
-         if (!res.ok) {
-            throw new Error(data.error || 'Kodni tasdiqlashda xatolik')
-         }
-
-         setReceiptData(data.receipt)
-         setStep('RECEIPT')
-         toast.success('To‘lov Payme orqali muvaffaqiyatli amalga oshirildi!')
-
-         // Notify parent component to complete order creation with payment status
-         onPaymentSuccess({
-            paymentMethod: 'payme',
-            paymentStatus: 'PAID',
-            transactionId: data.receipt?.transactionId,
-            paidAmountUzs: data.receipt?.amountUzs,
-            receiptNumber: data.receipt?.receiptNumber,
-         })
-      } catch (err: any) {
-         setErrorMessage(err.message || 'To‘lovni amalga oshirib bo‘lmadi')
-      } finally {
-         setLoading(false)
-      }
-   }
-
-   // Generate Payme App / Checkout Link safely without window.open
-   const handleGeneratePaymeLink = async () => {
-      try {
-         setLoading(true)
-         setErrorMessage(null)
-         const res = await fetch('/api/payments/payme', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               action: 'create_checkout_link',
-               amountUsd,
-            }),
-         })
-         const data = await res.json()
-         if (!res.ok || !data.checkoutUrl) {
-            throw new Error(data.error || 'Payme havolasini yaratishda xatolik')
-         }
-         setPaymeCheckoutUrl(data.checkoutUrl)
-      } catch (err: any) {
-         setErrorMessage(err?.message || 'Payme havolasini yaratib bo‘lmadi')
-      } finally {
-         setLoading(false)
-      }
-   }
-
-   const handleCopyPaymeLink = async () => {
-      if (!paymeCheckoutUrl) return
-      try {
-         await navigator.clipboard.writeText(paymeCheckoutUrl)
-         setCopied(true)
+         await navigator.clipboard.writeText(url)
+         setCopiedId(id)
          toast.success('To‘lov havolasi nusxalandi')
-         setTimeout(() => setCopied(false), 2000)
+         setTimeout(() => setCopiedId(null), 2000)
       } catch {
          toast.error('Havolani nusxalab bo‘lmadi')
       }
    }
 
-   const handleConfirmExternalPayment = (provider: 'payme' | 'click' | 'uzum') => {
-      const txId = `${provider.toUpperCase()}_LINK_${Date.now()}`
-      setReceiptData({
-         receiptNumber: `CHK-${Math.floor(100000 + Math.random() * 900000)}`,
-         transactionId: txId,
-         amountUzs,
-         paymentStatus: 'PENDING',
-      })
-      onPaymentSuccess({
-         paymentMethod: provider,
-         paymentStatus: 'PENDING',
-         transactionId: txId,
-         paidAmountUzs: amountUzs,
-      })
-      setStep('RECEIPT')
-      toast.success('Buyurtma rasmiylashtirildi. To‘lov tasdiqlanishi kutilmoqda.')
-   }
-
    return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 font-sans">
-         <div className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-neutral-900 shadow-2xl border overflow-hidden animate-in zoom-in-95 duration-200">
-            {/* Header with Payme Branding */}
-            <div className="bg-[#14B8A6]/10 dark:bg-[#14B8A6]/20 border-b border-[#14B8A6]/30 px-6 py-4 flex items-center justify-between">
+         <div className="relative w-full max-w-lg rounded-2xl bg-white dark:bg-neutral-900 shadow-2xl border overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto">
+            {/* Header */}
+            <div className="bg-muted/40 border-b px-6 py-4 flex items-center justify-between">
                <div className="flex items-center gap-3">
-                  {/* Payme Logo Icon */}
-                  <div className="h-9 w-9 rounded-xl bg-[#00CCCC] text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                     <span className="tracking-tighter font-extrabold text-sm">payme</span>
+                  <div className="h-9 w-9 rounded-xl bg-primary text-primary-foreground flex items-center justify-center font-bold text-xs shadow-xs">
+                     <ShieldCheck className="h-5 w-5" />
                   </div>
                   <div>
-                     <h3 className="font-bold text-sm text-foreground flex items-center gap-1.5">
-                        Xavfsiz Onlayn To‘lov
+                     <h3 className="font-bold text-sm text-foreground">
+                        Arenda Rasmiylashtirish va To‘lov
                      </h3>
                      <p className="text-[11px] text-muted-foreground">
-                        Payme to‘lov shlyuzi orqali 0% komissiya
+                        {items.length} ta buyum • {customerName || 'Mijoz'} ({customerPhone || 'Telefon kiritilmagan'})
                      </p>
                   </div>
                </div>
@@ -281,404 +266,353 @@ export function PaymeCheckoutDialog({
                </button>
             </div>
 
-            {/* Total Price Ribbon */}
-            <div className="bg-muted/50 px-6 py-3 border-b flex items-center justify-between text-xs">
-               <span className="text-muted-foreground font-medium">To‘lanadigan summa:</span>
-               <div className="text-right">
-                  <span className="font-mono font-bold text-base text-foreground">
-                     {formattedUzs} so‘m
-                  </span>
-               </div>
+            {/* Total Ribbon */}
+            <div className="bg-muted/30 px-6 py-3 border-b flex items-center justify-between text-xs">
+               <span className="text-muted-foreground font-medium">Jami summa (arenda + zalog):</span>
+               <span className="font-mono font-bold text-base text-foreground">{formattedAmount}</span>
             </div>
 
-            <div className="p-6">
-               {/* STEP 1: CARD INPUT */}
-               {step === 'CARD_INPUT' && (
-                  <div className="space-y-4">
-                     {/* Payment provider selector */}
-                     <div className="grid grid-cols-4 gap-1.5 pb-2">
-                        <button
-                           type="button"
-                           onClick={() => setPaymentMethod('payme_card')}
-                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                              paymentMethod === 'payme_card'
-                                 ? 'border-[#00CCCC] bg-[#00CCCC]/10 ring-1 ring-[#00CCCC]'
-                                 : 'hover:border-primary/40'
-                           }`}
-                        >
-                           <div className="h-4 flex items-center font-bold text-[#00CCCC] text-xs">
-                              payme
-                           </div>
-                           <span className="text-[9px] font-medium text-foreground">Karta</span>
-                        </button>
-
-                        <button
-                           type="button"
-                           onClick={() => setPaymentMethod('payme_app')}
-                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                              paymentMethod === 'payme_app'
-                                 ? 'border-[#00CCCC] bg-[#00CCCC]/10 ring-1 ring-[#00CCCC]'
-                                 : 'hover:border-primary/40'
-                           }`}
-                        >
-                           <div className="h-4 flex items-center font-bold text-[#00CCCC] text-xs">
-                              Payme App
-                           </div>
-                           <span className="text-[9px] font-medium text-foreground">Ilova</span>
-                        </button>
-
-                        <button
-                           type="button"
-                           onClick={() => setPaymentMethod('click')}
-                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                              paymentMethod === 'click'
-                                 ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 ring-1 ring-blue-500'
-                                 : 'hover:border-primary/40'
-                           }`}
-                        >
-                           <div className="h-4 flex items-center font-bold text-blue-600 text-xs">
-                              CLICK
-                           </div>
-                           <span className="text-[9px] font-medium text-foreground">Click Up</span>
-                        </button>
-
-                        <button
-                           type="button"
-                           onClick={() => setPaymentMethod('uzum')}
-                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
-                              paymentMethod === 'uzum'
-                                 ? 'border-[#7000FF] bg-[#7000FF]/10 ring-1 ring-[#7000FF]'
-                                 : 'hover:border-primary/40'
-                           }`}
-                        >
-                           <div className="h-4 flex items-center font-bold text-[#7000FF] text-xs">
-                              Uzum
-                           </div>
-                           <span className="text-[9px] font-medium text-foreground">Bank</span>
-                        </button>
+            <div className="p-6 space-y-4">
+               {!authenticated ? (
+                  <div className="text-center py-6 space-y-4">
+                     <div className="h-14 w-14 rounded-full bg-amber-100 dark:bg-amber-950/50 text-amber-600 mx-auto flex items-center justify-center">
+                        <LogIn className="h-7 w-7" />
                      </div>
-
-                     {errorMessage && (
-                        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-600 text-xs">
-                           <AlertCircle className="h-4 w-4 shrink-0" />
-                           <span>{errorMessage}</span>
-                        </div>
-                      )}
-                     {paymentMethod === 'payme_card' ? (
-                        <form onSubmit={handleSendOtp} className="space-y-4">
-                           {/* Virtual Plastic Card Visual */}
-                           <div className="rounded-xl p-4 bg-gradient-to-tr from-[#1A1A18] to-[#2D3748] text-white shadow-md space-y-3 relative overflow-hidden">
-                              <div className="flex items-center justify-between">
-                                 <div className="flex items-center gap-1.5">
-                                    <div className="h-6 w-9 rounded bg-amber-400/80" />
-                                    <span className="text-[10px] tracking-wider text-white/60">CHIP</span>
-                                 </div>
-                                 <Badge className="bg-white/20 text-white font-mono text-[10px] hover:bg-white/20">
-                                    {cardBrand}
-                                 </Badge>
-                              </div>
-
-                              <div className="font-mono text-base tracking-[0.2em] pt-1">
-                                 {cardNumber || '8600 •••• •••• ••••'}
-                              </div>
-
-                              <div className="flex justify-between items-end text-[11px] text-white/70 pt-1">
-                                 <div>
-                                    <span className="text-[9px] uppercase block opacity-60">Karta egasi</span>
-                                    <span className="font-semibold text-white truncate max-w-[150px] block">
-                                       {customerName || 'Foydalanuvchi'}
-                                    </span>
-                                 </div>
-                                 <div className="text-right">
-                                    <span className="text-[9px] uppercase block opacity-60">Muddati</span>
-                                    <span className="font-mono text-white font-semibold">
-                                       {cardExpiry || 'MM/YY'}
-                                    </span>
-                                 </div>
-                              </div>
-                           </div>
-
-                           {/* Inputs */}
-                           <div className="space-y-3">
-                              <div>
-                                 <Label className="text-xs font-semibold">
-                                    Uzcard yoki Humo karta raqami *
-                                 </Label>
-                                 <div className="relative mt-1">
-                                    <CreditCard className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                       type="text"
-                                       placeholder="8600 0000 0000 0000"
-                                       value={cardNumber}
-                                       onChange={handleCardNumberChange}
-                                       required
-                                       className="pl-9 font-mono text-xs sm:text-sm h-10"
-                                    />
-                                 </div>
-                              </div>
-
-                              <div className="grid grid-cols-2 gap-3">
-                                 <div>
-                                    <Label className="text-xs font-semibold">
-                                       Amal qilish muddati *
-                                    </Label>
-                                    <Input
-                                       type="text"
-                                       placeholder="12/28"
-                                       value={cardExpiry}
-                                       onChange={handleExpiryChange}
-                                       required
-                                       className="font-mono text-xs sm:text-sm h-10 mt-1"
-                                    />
-                                 </div>
-
-                                 <div>
-                                    <Label className="text-xs font-semibold">
-                                       Telefon raqam
-                                    </Label>
-                                    <Input
-                                       type="text"
-                                       value={customerPhone || '+998 90 123 45 67'}
-                                       disabled
-                                       className="font-mono text-xs sm:text-sm h-10 mt-1 bg-muted"
-                                    />
-                                 </div>
-                              </div>
-                           </div>
-
-                           <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-1">
-                              <Lock className="h-3.5 w-3.5 text-emerald-600" />
-                              <span>256-bit shifrlangan Payme xavfsiz to‘lov protokoli</span>
-                           </div>
-
-                           <Button
-                              type="submit"
-                              disabled={loading || cleanNum.length < 16}
-                              className="w-full h-11 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white gap-2 shadow-xs cursor-pointer"
-                           >
-                              {loading ? (
-                                 <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : (
-                                 <>
-                                    <span>{formattedUzs} so‘m to‘lash</span>
-                                    <ArrowRight className="h-4 w-4" />
-                                 </>
-                              )}
-                           </Button>
-                        </form>
-                     ) : paymentMethod === 'payme_app' ? (
-                        <div className="space-y-4 py-3 text-center">
-                           <div className="h-16 w-16 rounded-2xl bg-[#00CCCC]/20 text-[#00CCCC] mx-auto flex items-center justify-center">
-                              <Smartphone className="h-8 w-8" />
-                           </div>
-                           <div>
-                              <h4 className="font-bold text-sm">Payme ilovasida to‘lash</h4>
-                              <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-                                 To‘lov havolasini yarating, Payme ilovasida to‘lovni yakunlang va so‘ng tasdiqlang.
-                              </p>
-                           </div>
-
-                           {!paymeCheckoutUrl ? (
-                              <Button
-                                 type="button"
-                                 onClick={handleGeneratePaymeLink}
-                                 disabled={loading}
-                                 className="w-full h-11 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white gap-2 cursor-pointer"
-                              >
-                                 {loading ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                 ) : (
-                                    <>
-                                       <ExternalLink className="h-4 w-4" />
-                                       Payme to‘lov havolasini yaratish ({formattedUzs} so‘m)
-                                    </>
-                                 )}
-                              </Button>
-                           ) : (
-                              <div className="space-y-2.5 text-left">
-                                 <div className="flex items-center gap-2">
-                                    <a
-                                       href={paymeCheckoutUrl}
-                                       target="_blank"
-                                       rel="noopener noreferrer"
-                                       className="flex-1 h-10 px-4 rounded-lg bg-[#00CCCC] hover:bg-[#00b3b3] text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
-                                    >
-                                       <ExternalLink className="h-4 w-4" />
-                                       Payme ilovasida ochish
-                                    </a>
-                                    <Button
-                                       type="button"
-                                       variant="outline"
-                                       onClick={handleCopyPaymeLink}
-                                       className="h-10 px-3 text-xs gap-1.5 cursor-pointer"
-                                    >
-                                       {copied ? (
-                                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                                       ) : (
-                                          <Copy className="h-3.5 w-3.5" />
-                                       )}
-                                       {copied ? 'Nusxalandi' : 'Nusxa'}
-                                    </Button>
-                                 </div>
-                                 <Button
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => handleConfirmExternalPayment('payme')}
-                                    className="w-full h-10 text-xs font-semibold cursor-pointer"
-                                 >
-                                    To‘lovni amalga oshirdim (Tasdiqlashga yuborish)
-                                 </Button>
-                              </div>
-                           )}
-                        </div>
-                     ) : (
-                        <div className="space-y-4 py-3 text-center">
-                           <div className="h-16 w-16 rounded-2xl bg-blue-100 dark:bg-blue-950 text-blue-600 mx-auto flex items-center justify-center">
-                              <Sparkles className="h-8 w-8" />
-                           </div>
-                           <div>
-                              <h4 className="font-bold text-sm">
-                                 {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK'} orqali to‘lov
-                              </h4>
-                              <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-                                 {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK Evolution'} ilovasida to‘lov qilish uchun buyurtma tasdiqlash holatida ro‘yxatga olinadi.
-                              </p>
-                           </div>
-
-                           <Button
-                              type="button"
-                              onClick={() =>
-                                 handleConfirmExternalPayment(
-                                    paymentMethod === 'uzum' ? 'uzum' : 'click'
-                                 )
-                              }
-                              className="w-full h-11 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white gap-2 cursor-pointer"
-                           >
-                              {paymentMethod === 'uzum' ? 'Uzum Bank' : 'CLICK'} orqali rasmiylashtirish ({formattedUzs} so‘m)
-                           </Button>
-                        </div>
-                     )}
-                  </div>
-               )}
-
-               {/* STEP 2: SMS OTP INPUT */}
-               {step === 'OTP_INPUT' && (
-                  <form onSubmit={handleVerifyOtp} className="space-y-4 animate-in fade-in">
-                     <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 text-xs text-teal-800 dark:text-teal-300 space-y-1">
-                        <p className="font-bold flex items-center gap-1.5">
-                           <Smartphone className="h-4 w-4" />
-                           SMS tasdiqlash kodi yuborildi
-                        </p>
-                        <p className="text-[11px] opacity-90">
-                           Karta ulangan telefoningizga 4 xonali tasdiqlash kodi yuborildi.
-                           {demoOtp && (
-                              <span className="block mt-1 font-mono font-bold text-foreground">
-                                 (Test kodi: {demoOtp})
-                              </span>
-                           )}
+                     <div className="space-y-1">
+                        <h4 className="font-bold text-base">Avval tizimga kiring</h4>
+                        <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                           Arendani rasmiylashtirish va to‘lov qilish uchun shaxsiy hisobingizga kirishingiz kerak.
                         </p>
                      </div>
-
-                     {errorMessage && (
-                        <div className="flex items-center gap-2 p-2.5 rounded-lg bg-red-50 text-red-600 text-xs border border-red-200">
-                           <AlertCircle className="h-4 w-4 shrink-0" />
-                           <span>{errorMessage}</span>
-                        </div>
-                     )}
-
-                     <div>
-                        <Label className="text-xs font-semibold">SMS kodni kiriting *</Label>
-                        <Input
-                           type="text"
-                           placeholder="7777"
-                           maxLength={6}
-                           value={otpCode}
-                           onChange={(e) => setOtpCode(e.target.value)}
-                           autoFocus
-                           required
-                           className="font-mono text-center tracking-[0.3em] text-lg font-bold h-12 mt-1"
-                        />
-                     </div>
-
-                     <div className="flex gap-2">
-                        <Button
-                           type="button"
-                           variant="outline"
-                           onClick={() => setStep('CARD_INPUT')}
-                           className="flex-1 text-xs h-10"
-                        >
-                           Ortga
+                     <div className="flex gap-2 justify-center">
+                        <Button variant="outline" onClick={onClose} className="text-xs">
+                           Bekor qilish
                         </Button>
-                        <Button
-                           type="submit"
-                           disabled={loading || !otpCode.trim()}
-                           className="flex-2 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white h-10 gap-2 cursor-pointer"
-                        >
-                           {loading ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                           ) : (
-                              <>
-                                 <Check className="h-4 w-4" />
-                                 To‘lovni tasdiqlash
-                              </>
-                           )}
-                        </Button>
-                     </div>
-                  </form>
-               )}
-
-               {/* STEP 3: ELECTRONIC PAYME RECEIPT */}
-               {step === 'RECEIPT' && (
-                  <div className="space-y-4 py-2 animate-in zoom-in-95 text-center">
-                     <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/80 dark:text-emerald-400 mx-auto flex items-center justify-center border-4 border-emerald-500/20 shadow-md">
-                        <Check className="h-8 w-8 stroke-[3]" />
-                     </div>
-
-                     <div>
-                        <h4 className="font-sans text-xl font-bold text-foreground">
-                           To‘lov muvaffaqiyatli amalga oshirildi!
-                        </h4>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                           Payme elektron cheki shakllantirildi va arenda ro‘yxatga olindi.
-                        </p>
-                     </div>
-
-                     {/* Electronic Check */}
-                     <div className="rounded-xl border bg-muted/30 p-4 text-left text-xs space-y-2 font-mono">
-                        <div className="flex justify-between border-b pb-2">
-                           <span className="text-muted-foreground">To‘lov tizimi:</span>
-                           <span className="font-bold text-[#00CCCC]">Payme</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">Chek raqami:</span>
-                           <span className="font-bold">{receiptData?.receiptNumber || 'CHK-948102'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">Tranzaksiya ID:</span>
-                           <span className="truncate max-w-[180px]">{receiptData?.transactionId || `PAYME_${Date.now()}`}</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">To‘langan summa:</span>
-                           <span className="font-bold text-emerald-600">{formattedUzs} so‘m</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">Komissiya:</span>
-                           <span>0 so‘m (0%)</span>
-                        </div>
-                        <div className="flex justify-between border-t pt-2">
-                           <span className="text-muted-foreground">Holati:</span>
-                           <span className="text-emerald-600 font-bold">Muvaffaqiyatli to‘landi</span>
-                        </div>
-                     </div>
-
-                     <div className="pt-2">
-                        <Link href="/my-rentals">
-                           <Button className="w-full text-xs font-bold h-10 gap-1.5 cursor-pointer">
-                              Mening arendalarim sahifasiga o‘tish
-                              <ArrowRight className="h-4 w-4" />
+                        <Link href="/login">
+                           <Button className="text-xs font-bold gap-1.5 cursor-pointer">
+                              <LogIn className="h-4 w-4" />
+                              Kirish sahifasiga o‘tish
                            </Button>
                         </Link>
                      </div>
+                  </div>
+               ) : step === 'SELECT' ? (
+                  <>
+                     {!dbReady && (
+                        <div className="flex items-start gap-2.5 p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 text-xs">
+                           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                           <div>
+                              <p className="font-bold">PostgreSQL bazasi ulanmagan</p>
+                              <p className="opacity-90 mt-0.5">
+                                 Buyurtmalarni saqlash uchun serverda <code className="font-mono">DATABASE_URL</code> sozlanishi shart.
+                              </p>
+                           </div>
+                        </div>
+                     )}
+
+                     {errorMessage && (
+                        <div className="flex items-start gap-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-600 text-xs">
+                           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                           <span>{errorMessage}</span>
+                        </div>
+                     )}
+
+                     <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                           <span className="text-xs font-semibold text-foreground">
+                              To‘lov usulini tanlang:
+                           </span>
+                           {loadingProviders && (
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                                 <Loader2 className="h-3 w-3 animate-spin" />
+                                 Tekshirilmoqda...
+                              </span>
+                           )}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                           {/* Cash Option */}
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 setPaymentMethod('cash')
+                                 setErrorMessage(null)
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                                 paymentMethod === 'cash'
+                                    ? 'border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-emerald-600'
+                                    : 'hover:border-primary/40'
+                              }`}
+                           >
+                              <div className="flex items-center justify-between">
+                                 <span className="inline-flex items-center gap-1.5 font-bold text-xs text-emerald-700 dark:text-emerald-400">
+                                    <Banknote className="h-4 w-4" />
+                                    Naqd pul
+                                 </span>
+                                 <Badge variant="outline" className="text-[9px] border-emerald-500/40 text-emerald-700 dark:text-emerald-400">
+                                    Tayyor
+                                 </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                 Topshirish vaqtida to‘lanadi
+                              </p>
+                           </button>
+
+                           {/* Payme Option */}
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 setPaymentMethod('payme')
+                                 setErrorMessage(null)
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                                 paymentMethod === 'payme'
+                                    ? 'border-[#00CCCC] bg-[#00CCCC]/10 ring-1 ring-[#00CCCC]'
+                                    : 'hover:border-primary/40'
+                              }`}
+                           >
+                              <div className="flex items-center justify-between">
+                                 <span className="font-extrabold text-xs text-[#00CCCC]">payme</span>
+                                 <Badge variant="outline" className="text-[9px]">
+                                    {isProviderConfigured('payme') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                 </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                 Rasmiy Payme Checkout sahifasi
+                              </p>
+                           </button>
+
+                           {/* Click Option */}
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 setPaymentMethod('click')
+                                 setErrorMessage(null)
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                                 paymentMethod === 'click'
+                                    ? 'border-blue-600 bg-blue-50 dark:bg-blue-950/30 ring-1 ring-blue-600'
+                                    : 'hover:border-primary/40'
+                              }`}
+                           >
+                              <div className="flex items-center justify-between">
+                                 <span className="font-extrabold text-xs text-blue-600">CLICK</span>
+                                 <Badge variant="outline" className="text-[9px]">
+                                    {isProviderConfigured('click') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                 </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                 Click Up orqali to‘lov
+                              </p>
+                           </button>
+
+                           {/* Uzum Option */}
+                           <button
+                              type="button"
+                              onClick={() => {
+                                 setPaymentMethod('uzum')
+                                 setErrorMessage(null)
+                              }}
+                              className={`p-3 rounded-xl border text-left transition-all cursor-pointer space-y-1.5 ${
+                                 paymentMethod === 'uzum'
+                                    ? 'border-[#7000FF] bg-[#7000FF]/10 ring-1 ring-[#7000FF]'
+                                    : 'hover:border-primary/40'
+                              }`}
+                           >
+                              <div className="flex items-center justify-between">
+                                 <span className="font-extrabold text-xs text-[#7000FF]">Uzum Bank</span>
+                                 <Badge variant="outline" className="text-[9px]">
+                                    {isProviderConfigured('uzum') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                 </Badge>
+                              </div>
+                              <p className="text-[11px] text-muted-foreground">
+                                 Uzum Bank ilovasi orqali
+                              </p>
+                           </button>
+                        </div>
+                     </div>
+
+                     {paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod) && !loadingProviders && (
+                        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300 space-y-1">
+                           <p className="font-semibold">
+                              {PROVIDER_LABELS[paymentMethod]} sozlanmagan
+                           </p>
+                           <p className="text-[11px] opacity-90">
+                              Onlayn to‘lovni yoqish uchun server muhitida merchant kalitlarini kiriting yoki hozircha <strong>Naqd pul</strong> usulidan foydalaning.
+                           </p>
+                        </div>
+                     )}
+
+                     <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-1">
+                        <Lock className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                        <span>
+                           Sanalar PostgreSQL bazasida tranzaksiya bilan band qilinadi. Onlayn to‘lov holati faqat provayder webhook tasdig‘idan so‘ng yangilanadi.
+                        </span>
+                     </div>
+
+                     <Button
+                        type="button"
+                        onClick={handleProceed}
+                        disabled={
+                           loading ||
+                           !dbReady ||
+                           (paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod))
+                        }
+                        className="w-full h-11 text-xs font-bold gap-2 cursor-pointer"
+                     >
+                        {loading ? (
+                           <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Buyurtma yaratilmoqda...
+                           </>
+                        ) : paymentMethod === 'cash' ? (
+                           <>
+                              <Banknote className="h-4 w-4" />
+                              Naqd pul bilan band qilish ({formattedAmount})
+                           </>
+                        ) : (
+                           <>
+                              <ExternalLink className="h-4 w-4" />
+                              {PROVIDER_LABELS[paymentMethod]} to‘lov havolasini yaratish ({formattedAmount})
+                           </>
+                        )}
+                     </Button>
+                  </>
+               ) : step === 'CASH_RESERVED' ? (
+                  <div className="space-y-4 py-2 text-center animate-in zoom-in-95">
+                     <div className="h-14 w-14 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 mx-auto flex items-center justify-center">
+                        <Clock className="h-7 w-7" />
+                     </div>
+                     <div className="space-y-1">
+                        <h4 className="text-lg font-bold text-foreground">
+                           Buyurtma naqd to‘lov uchun band qilindi
+                        </h4>
+                        <p className="text-xs text-muted-foreground">
+                           Holat: <strong>Naqd to‘lov kutilmoqda</strong>. Buyumni topshirish paytida administrator to‘lovni qabul qiladi va tasdiqlaydi.
+                        </p>
+                     </div>
+
+                     <div className="rounded-xl border bg-muted/30 p-3.5 text-left text-xs space-y-2">
+                        {createdRentals.map((r) => (
+                           <div key={r.id} className="flex items-center justify-between gap-2 border-b last:border-b-0 pb-2 last:pb-0">
+                              <div className="min-w-0">
+                                 <p className="font-semibold truncate">{r.productTitle}</p>
+                                 <p className="text-[11px] font-mono text-muted-foreground">
+                                    Kod: #{r.id} • {r.startDate} → {r.endDate}
+                                 </p>
+                              </div>
+                              <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-700 dark:text-amber-300 shrink-0">
+                                 {PAYMENT_STATUS_LABELS[r.paymentStatus]}
+                              </Badge>
+                           </div>
+                        ))}
+                     </div>
+
+                     <Link href="/my-rentals" onClick={onClose} className="block">
+                        <Button className="w-full text-xs font-bold h-10 gap-1.5 cursor-pointer">
+                           Mening arendalarim sahifasiga o‘tish
+                           <ArrowRight className="h-4 w-4" />
+                        </Button>
+                     </Link>
+                  </div>
+               ) : step === 'EXTERNAL_CHECKOUT' ? (
+                  <div className="space-y-4 py-1 animate-in fade-in">
+                     <div className="p-3 rounded-xl bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-xs text-blue-900 dark:text-blue-200 space-y-1">
+                        <p className="font-bold flex items-center gap-1.5">
+                           <Clock className="h-4 w-4" />
+                           To‘lovni {PROVIDER_LABELS[paymentMethod]} orqali yakunlang (15 daqiqalik band)
+                        </p>
+                        <p className="text-[11px] opacity-90">
+                           Quyidagi tugma orqali rasmiy to‘lov sahifasiga o‘ting. To‘lov tasdiqlangach, holat avtomatik ravishda «To‘langan»ga o‘zgaradi.
+                        </p>
+                     </div>
+
+                     <div className="space-y-3">
+                        {checkoutLinks.map(({ rental, checkoutUrl, amountUzs }) => (
+                           <div key={rental.id} className="rounded-xl border p-3.5 space-y-2.5 bg-muted/20">
+                              <div className="flex items-start justify-between gap-2 text-xs">
+                                 <div className="min-w-0">
+                                    <p className="font-bold truncate">{rental.productTitle}</p>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                       #{rental.id} • {amountUzs.toLocaleString('uz-UZ')} so‘m
+                                    </p>
+                                 </div>
+                                 <Badge variant="outline" className="text-[10px] shrink-0">
+                                    {PAYMENT_STATUS_LABELS[rental.paymentStatus] || rental.paymentStatus}
+                                 </Badge>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                 <a
+                                    href={checkoutUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex-1 h-9 px-3 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                                 >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    {PROVIDER_LABELS[paymentMethod]} sahifasida to‘lash
+                                 </a>
+                                 <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleCopyUrl(rental.id, checkoutUrl)}
+                                    className="h-9 px-2.5 text-xs gap-1 cursor-pointer"
+                                 >
+                                    {copiedId === rental.id ? (
+                                       <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                    ) : (
+                                       <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                    Nusxa
+                                 </Button>
+                              </div>
+
+                              <Button
+                                 type="button"
+                                 variant="secondary"
+                                 size="sm"
+                                 disabled={checkingStatusId === rental.id}
+                                 onClick={() => handleCheckRentalPaymentStatus(rental.id)}
+                                 className="w-full h-8 text-xs gap-1.5 cursor-pointer"
+                              >
+                                 {checkingStatusId === rental.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                 ) : (
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                 )}
+                                 To‘lov holatini tekshirish
+                              </Button>
+                           </div>
+                        ))}
+                     </div>
+
+                     <Link href="/my-rentals" onClick={onClose} className="block pt-1">
+                        <Button variant="outline" className="w-full text-xs font-semibold h-10 gap-1.5 cursor-pointer">
+                           Mening arendalarim sahifasiga o‘tish
+                           <ArrowRight className="h-4 w-4" />
+                        </Button>
+                     </Link>
+                  </div>
+               ) : (
+                  <div className="space-y-4 py-2 text-center animate-in zoom-in-95">
+                     <div className="h-16 w-16 rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/80 dark:text-emerald-400 mx-auto flex items-center justify-center border-4 border-emerald-500/20 shadow-md">
+                        <CheckCircle2 className="h-8 w-8" />
+                     </div>
+                     <div>
+                        <h4 className="text-xl font-bold text-foreground">
+                           To‘lov muvaffaqiyatli tasdiqlandi!
+                        </h4>
+                        <p className="text-xs text-muted-foreground mt-1">
+                           {PROVIDER_LABELS[paymentMethod]} webhook tasdig‘i qabul qilindi va buyurtma faol holatga o‘tkazildi.
+                        </p>
+                     </div>
+                     <Link href="/my-rentals" onClick={onClose} className="block pt-2">
+                        <Button className="w-full text-xs font-bold h-10 gap-1.5 cursor-pointer">
+                           Mening arendalarim sahifasiga o‘tish
+                           <ArrowRight className="h-4 w-4" />
+                        </Button>
+                     </Link>
                   </div>
                )}
             </div>

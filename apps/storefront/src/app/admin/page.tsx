@@ -238,6 +238,8 @@ export default function AdminDashboardPage() {
    // Rentals state
    const [rentalsList, setRentalsList] = useState<any[]>([])
    const [isLoadingRentals, setIsLoadingRentals] = useState(false)
+   const [rentalsError, setRentalsError] = useState<string | null>(null)
+   const [confirmingPaymentId, setConfirmingPaymentId] = useState<string | null>(null)
 
    // Users list from backend
    const [usersList, setUsersList] = useState<any[]>([])
@@ -452,15 +454,41 @@ export default function AdminDashboardPage() {
    async function fetchRentals() {
       try {
          setIsLoadingRentals(true)
+         setRentalsError(null)
          const res = await fetch('/api/rentals', { cache: 'no-store' })
-         if (res.ok) {
-            const data = await res.json()
-            setRentalsList(Array.isArray(data) ? data : [])
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            setRentalsError(data.error || 'Arendalar ro‘yxatini yuklab bo‘lmadi.')
+            setRentalsList([])
+            return
          }
+         setRentalsList(Array.isArray(data) ? data : [])
       } catch (err) {
          console.error('Failed to load rentals:', err)
+         setRentalsError('Server bilan bog‘lanishda xatolik.')
       } finally {
          setIsLoadingRentals(false)
+      }
+   }
+
+   async function handleConfirmCashPayment(rentalId: string) {
+      try {
+         setConfirmingPaymentId(rentalId)
+         const res = await fetch(`/api/rentals/${rentalId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paymentStatus: 'PAID' }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'Naqd to‘lovni tasdiqlab bo‘lmadi')
+         }
+         toast.success('Naqd to‘lov qabul qilindi!')
+         await fetchRentals()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setConfirmingPaymentId(null)
       }
    }
 
@@ -2373,15 +2401,21 @@ export default function AdminDashboardPage() {
                         </Link>
                      </div>
 
+                     {rentalsError && (
+                        <div className="p-3 rounded-xl border border-red-200 dark:border-red-900 bg-red-50/70 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs">
+                           {rentalsError}
+                        </div>
+                     )}
+
                      <div className="overflow-x-auto">
-                        <table className="w-full text-xs text-left min-w-[650px]">
+                        <table className="w-full text-xs text-left min-w-[780px]">
                            <thead>
                               <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 text-muted-foreground uppercase text-[10px] tracking-wider">
                                  <th className="py-2.5 px-3">Mahsulot</th>
                                  <th className="py-2.5 px-3">Mijoz</th>
                                  <th className="py-2.5 px-3">Muddat</th>
                                  <th className="py-2.5 px-3">Kunlik / Zalog</th>
-                                 <th className="py-2.5 px-3">Jami to‘lov</th>
+                                 <th className="py-2.5 px-3">To‘lov / Summa</th>
                                  <th className="py-2.5 px-3">Holat</th>
                               </tr>
                            </thead>
@@ -2411,12 +2445,22 @@ export default function AdminDashboardPage() {
                                        <span>{formatPrice(rent.dailyPrice)}/kun</span>
                                        <span className="block text-[10px] text-muted-foreground">Zalog: {formatPrice(rent.deposit)}</span>
                                     </td>
-                                    <td className="py-3 px-3 font-mono font-bold text-foreground">
-                                       <span>{formatPrice(rent.totalAmount)}</span>
-                                    </td>
-                                    <td className="py-3 px-3">
+                                    <td className="py-3 px-3 font-mono">
+                                       <span className="font-bold text-foreground block">{formatPrice(rent.totalAmount)}</span>
                                        <span className={cn(
-                                          'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                          'inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold',
+                                          rent.paymentStatus === 'PAID'
+                                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                             : rent.paymentStatus === 'AWAITING_CASH_PAYMENT'
+                                             ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                             : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                       )}>
+                                          {(rent.paymentMethod || 'cash').toUpperCase()} • {rent.paymentStatus || 'AWAITING_CASH_PAYMENT'}
+                                       </span>
+                                    </td>
+                                    <td className="py-3 px-3 space-y-1.5">
+                                       <span className={cn(
+                                          'inline-block px-2 py-0.5 rounded-full text-[10px] font-bold',
                                           rent.status === 'ACTIVE'
                                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                              : rent.status === 'RETURNED'
@@ -2425,6 +2469,16 @@ export default function AdminDashboardPage() {
                                        )}>
                                           {rent.status === 'ACTIVE' ? 'Faol ijara' : rent.status === 'RETURNED' ? 'Qaytarilgan' : rent.status}
                                        </span>
+                                       {rent.paymentStatus === 'AWAITING_CASH_PAYMENT' && (
+                                          <button
+                                             type="button"
+                                             disabled={confirmingPaymentId === rent.id}
+                                             onClick={() => handleConfirmCashPayment(rent.id)}
+                                             className="block px-2 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                          >
+                                             {confirmingPaymentId === rent.id ? 'Saqlanmoqda...' : 'Naqd to‘lovni tasdiqlash'}
+                                          </button>
+                                       )}
                                     </td>
                                  </tr>
                               ))}
@@ -2432,7 +2486,7 @@ export default function AdminDashboardPage() {
                         </table>
                      </div>
 
-                     {rentalsList.length === 0 && !isLoadingRentals && (
+                     {rentalsList.length === 0 && !isLoadingRentals && !rentalsError && (
                         <div className="text-center py-8 text-xs text-muted-foreground">
                            Hozircha hech qanday arenda buyurtmasi yo‘q.
                         </div>

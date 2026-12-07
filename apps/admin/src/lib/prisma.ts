@@ -25,20 +25,33 @@ const mockProxy = new Proxy(
    }
 )
 
+declare global {
+   // eslint-disable-next-line no-var
+   var __adminPrismaClient: PrismaClient | undefined
+}
+
 let prisma: any
+let databaseConfigured = false
 
-try {
-   const dbUrl = process.env.DATABASE_URL || ''
-   const isInternalUnreachable = dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
+const dbUrl = process.env.DATABASE_URL || ''
+const isRender = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID || process.env.IS_RENDER)
+const isInternalUnreachable = !isRender && dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
 
-   if (dbUrl && dbUrl.startsWith('postgres') && !isInternalUnreachable) {
-      prisma = new PrismaClient()
-   } else {
-      prisma = mockProxy
+if (dbUrl && dbUrl.startsWith('postgres') && !isInternalUnreachable) {
+   if (!global.__adminPrismaClient) {
+      global.__adminPrismaClient = new PrismaClient()
    }
-} catch {
+   prisma = global.__adminPrismaClient
+   databaseConfigured = true
+} else {
    prisma = mockProxy
+   databaseConfigured = false
+}
+
+export function isDatabaseConfigured(): boolean {
+   return databaseConfigured
 }
 
 export { prisma }
 export default prisma
+

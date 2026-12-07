@@ -382,6 +382,7 @@ model Banner {
 
 model Rental {
   id                String    @id @default(cuid())
+  userId            String?
   productId         String
   productTitle      String
   productImage      String
@@ -397,9 +398,11 @@ model Rental {
   status            String    @default("PENDING")
   isDepositRefunded Boolean   @default(false)
   depositRefundedAt DateTime?
+  depositRefundAmount Float?
 
   renterAgreed      Boolean   @default(false)
   renterAgreedAt    DateTime?
+  agreementDetails  Json?
   handoverPhotos    String[]
   handoverNotes     String?
   handedOverAt      DateTime?
@@ -407,16 +410,24 @@ model Rental {
   returnNotes       String?
   returnedAt        DateTime?
 
-  paymentMethod     String?
-  paymentStatus     String?
-  transactionId     String?
-  paidAt            DateTime?
-  paidAmountUzs     Float?
+  paymentMethod         String    @default("cash")
+  paymentStatus         String    @default("AWAITING_CASH_PAYMENT")
+  paymentProvider       String?
+  transactionId         String?   @unique
+  providerTransactionId String?
+  paidAt                DateTime?
+  paidAmountUzs         Float?
+  paymeReceiptUrl       String?
+  paymentMetadata       Json?
+  expiresAt             DateTime?
 
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  @@index([userId])
   @@index([customerEmail])
   @@index([customerPhone])
-  @@index([productId])
+  @@index([productId, startDate, endDate])
+  @@index([paymentStatus])
 }
+

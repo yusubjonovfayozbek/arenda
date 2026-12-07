@@ -12,11 +12,6 @@ export async function POST(req: NextRequest) {
 
       email = email.toString().toLowerCase()
 
-      if (!process.env.JWT_SECRET_KEY) {
-         console.error('JWT secret key is missing')
-         return getErrorResponse(500, 'Internal Server Error')
-      }
-
       const user = await prisma.owner.findFirstOrThrow({
          where: { email, OTP },
       })
@@ -27,34 +22,31 @@ export async function POST(req: NextRequest) {
       )
 
       const tokenMaxAge = expiryMinutes * 60
-      const cookieOptions = {
+      const proto = req.headers.get('x-forwarded-proto') || req.nextUrl.protocol.replace(':', '')
+      const isHttps = proto === 'https'
+      const sameSite = isHttps ? 'none' : 'lax'
+
+      const response = NextResponse.json({
+         status: 'success',
+      })
+
+      response.cookies.set({
          name: 'token',
          value: token,
          httpOnly: true,
          path: '/',
-         secure: process.env.NODE_ENV !== 'development',
+         secure: isHttps,
+         sameSite,
          maxAge: tokenMaxAge,
-      }
-
-      const response = new NextResponse(
-         JSON.stringify({
-            status: 'success',
-            token,
-         }),
-         {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-         }
-      )
-
-      await Promise.all([
-         response.cookies.set(cookieOptions),
-         response.cookies.set({
-            name: 'logged-in',
-            value: 'true',
-            maxAge: tokenMaxAge,
-         }),
-      ])
+      })
+      response.cookies.set({
+         name: 'logged-in',
+         value: 'true',
+         path: '/',
+         secure: isHttps,
+         sameSite,
+         maxAge: tokenMaxAge,
+      })
 
       return response
    } catch (error: any) {

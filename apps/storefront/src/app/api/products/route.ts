@@ -1,4 +1,5 @@
 import prisma from '@/lib/prisma'
+import { requireAdmin } from '@/lib/server-auth'
 import { NextRequest, NextResponse } from 'next/server'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +21,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: NextRequest) {
+   const { errorResponse } = await requireAdmin(req)
+   if (errorResponse) return errorResponse
+
    try {
       const body = await req.json().catch(() => ({}))
       const {

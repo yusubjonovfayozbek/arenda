@@ -39,12 +39,35 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { toast } from 'react-hot-toast'
-import type { RentalRecord } from '@/lib/rentals-store'
+import type { RentalRecord, PaymentMethodType, PaymentStatusType } from '@/types/rental'
 import { formatPrice } from '@/lib/currency'
+import { useAuthenticated } from '@/hooks/useAuthentication'
+import { Banknote, ShieldOff, AlertCircle } from 'lucide-react'
+
+const PAYMENT_STATUS_TEXT: Record<PaymentStatusType, string> = {
+   PAID: 'To‘langan',
+   AWAITING_CASH_PAYMENT: 'Naqd kutilmoqda',
+   AWAITING_PAYMENT: 'Onlayn to‘lov kutilmoqda',
+   PROCESSING: 'Tekshirilmoqda',
+   FAILED: 'Xato',
+   CANCELLED: 'Bekor qilingan',
+   REFUNDED: 'Qaytarilgan',
+}
+
+const METHOD_TEXT: Record<PaymentMethodType, string> = {
+   payme: 'Payme',
+   click: 'CLICK',
+   uzum: 'Uzum',
+   cash: 'Naqd',
+}
 
 export default function RentalsAdminPage() {
+   const { authenticated, isAdmin, isSuperAdmin, isLoadingAuth } = useAuthenticated()
+   const canManage = authenticated && (isAdmin || isSuperAdmin)
+
    const [rentals, setRentals] = useState<RentalRecord[]>([])
    const [loading, setLoading] = useState(true)
+   const [loadError, setLoadError] = useState<string | null>(null)
    const [searchQuery, setSearchQuery] = useState('')
    const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'PENDING' | 'RETURNED'>('ALL')
 
@@ -86,21 +109,49 @@ export default function RentalsAdminPage() {
    async function fetchRentals() {
       try {
          setLoading(true)
+         setLoadError(null)
          const res = await fetch('/api/rentals', { cache: 'no-store' })
-         if (res.ok) {
-            const data = await res.json()
-            setRentals(data)
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            setLoadError(data.error || 'Arendalar ro‘yxatini yuklab bo‘lmadi.')
+            setRentals([])
+            return
          }
+         setRentals(Array.isArray(data) ? data : [])
       } catch (err) {
          console.error('Failed to fetch rentals:', err)
+         setLoadError('Server bilan bog‘lanishda xatolik.')
       } finally {
          setLoading(false)
       }
    }
 
+   async function handleConfirmCashPayment(rentalId: string) {
+      try {
+         const res = await fetch(`/api/rentals/${rentalId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paymentStatus: 'PAID' }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'To‘lovni tasdiqlab bo‘lmadi')
+         }
+         toast.success('Naqd to‘lov qabul qilindi!')
+         await fetchRentals()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      }
+   }
+
    useEffect(() => {
+      if (isLoadingAuth) return
+      if (!canManage) {
+         setLoading(false)
+         return
+      }
       fetchRentals()
-   }, [])
+   }, [isLoadingAuth, canManage])
 
    // Start Handover flow
    function startHandoverFlow(rental?: RentalRecord) {
@@ -286,8 +337,44 @@ export default function RentalsAdminPage() {
       return true
    })
 
+   if (isLoadingAuth) {
+      return (
+         <div className="max-w-7xl mx-auto py-16 text-center text-sm text-muted-foreground">
+            Huquqlar tekshirilmoqda...
+         </div>
+      )
+   }
+
+   if (!canManage) {
+      return (
+         <div className="max-w-lg mx-auto my-16 p-8 border rounded-2xl text-center space-y-4 bg-card">
+            <div className="h-14 w-14 rounded-full bg-red-100 dark:bg-red-950/50 text-red-600 mx-auto flex items-center justify-center">
+               <ShieldOff className="h-7 w-7" />
+            </div>
+            <h2 className="text-xl font-bold">Kirish taqiqlangan</h2>
+            <p className="text-xs text-muted-foreground">
+               Ushbu sahifa faqat administratorlar uchun mo‘ljallangan. Agar administrator bo‘lsangiz, admin paneli orqali kiring.
+            </p>
+            <div className="flex gap-2 justify-center">
+               <Link href="/my-rentals">
+                  <Button variant="outline" className="text-xs">Mening arendalarim</Button>
+               </Link>
+               <Link href="/admin">
+                  <Button className="text-xs font-bold">Admin paneliga o‘tish</Button>
+               </Link>
+            </div>
+         </div>
+      )
+   }
+
    return (
       <div className="space-y-6 max-w-7xl mx-auto pb-16 font-['Plus_Jakarta_Sans',sans-serif]">
+         {loadError && (
+            <div className="flex items-start gap-2.5 p-3.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50/70 dark:bg-red-950/30 text-red-700 dark:text-red-300 text-xs">
+               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+               <span>{loadError}</span>
+            </div>
+         )}
          {/* Top Header */}
          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b pb-5">
             <div>
@@ -297,7 +384,7 @@ export default function RentalsAdminPage() {
                   </Badge>
                   <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 text-[11px] font-semibold gap-1">
                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                     Faqat to‘lovi to‘langan arendalar
+                     PostgreSQL asosiy baza
                   </Badge>
                   <span className="text-xs text-muted-foreground font-mono">
                      Jami: {rentals.length} ta arenda
@@ -489,6 +576,19 @@ export default function RentalsAdminPage() {
                                           <Check className="h-3 w-3" /> Shartnoma imzolangan
                                        </Badge>
                                     )}
+                                    <Badge
+                                       variant="outline"
+                                       className={`text-[10px] font-mono ${
+                                          rental.paymentStatus === 'PAID'
+                                             ? 'border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                                             : rental.paymentStatus === 'AWAITING_CASH_PAYMENT'
+                                             ? 'border-amber-500/50 text-amber-700 dark:text-amber-300'
+                                             : 'border-blue-500/50 text-blue-700 dark:text-blue-300'
+                                       }`}
+                                    >
+                                       {METHOD_TEXT[rental.paymentMethod] || rental.paymentMethod}:{' '}
+                                       {PAYMENT_STATUS_TEXT[rental.paymentStatus] || rental.paymentStatus}
+                                    </Badge>
                                  </div>
 
                                  <h3 className="font-semibold text-base text-foreground">
@@ -546,7 +646,18 @@ export default function RentalsAdminPage() {
                                  </p>
                               </div>
 
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                 {rental.paymentStatus === 'AWAITING_CASH_PAYMENT' && (
+                                    <Button
+                                       size="sm"
+                                       variant="outline"
+                                       onClick={() => handleConfirmCashPayment(rental.id)}
+                                       className="border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold text-xs h-8 gap-1.5 cursor-pointer"
+                                    >
+                                       <Banknote className="h-3.5 w-3.5" />
+                                       Naqd to‘lovni tasdiqlash
+                                    </Button>
+                                 )}
                                  {/* If Pending: Can Handover */}
                                  {rental.status === 'PENDING' && (
                                     <Button
@@ -1216,7 +1327,7 @@ export default function RentalsAdminPage() {
                                  Topshirilayotgan paytda olingan eski rasmlar:
                               </span>
                               <span className="text-[11px] text-muted-foreground">
-                                 {selectedRentalForHandover?.handedOverAt ? 'Sanasi qayd etilgan' : 'Eski holat arxivi'}
+                                 {selectedRentalForReturn.handedOverAt ? 'Sanasi qayd etilgan' : 'Eski holat arxivi'}
                               </span>
                            </div>
 

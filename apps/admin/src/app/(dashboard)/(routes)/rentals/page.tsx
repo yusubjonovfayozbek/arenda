@@ -36,6 +36,9 @@ interface RentalRecord {
    deposit: number
    totalAmount: number
    status: 'PENDING' | 'ACTIVE' | 'RETURNED' | 'CANCELLED'
+   paymentMethod?: string
+   paymentStatus?: string
+   paidAmountUzs?: number | null
    isDepositRefunded: boolean
    depositRefundedAt?: string | null
    createdAt: string
@@ -44,19 +47,25 @@ interface RentalRecord {
 export default function AdminRentalsPage() {
    const [rentals, setRentals] = useState<RentalRecord[]>([])
    const [loading, setLoading] = useState(true)
+   const [fetchError, setFetchError] = useState<string | null>(null)
    const [searchQuery, setSearchQuery] = useState('')
    const [actionLoading, setActionLoading] = useState<string | null>(null)
 
    async function fetchRentals() {
       try {
          setLoading(true)
+         setFetchError(null)
          const res = await fetch('/api/rentals', { cache: 'no-store' })
-         if (res.ok) {
-            const data = await res.json()
-            setRentals(data)
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            setFetchError(data.error || 'Arendalar ro‘yxatini yuklab bo‘lmadi.')
+            setRentals([])
+            return
          }
+         setRentals(Array.isArray(data) ? data : [])
       } catch (err) {
          console.error('Failed to fetch rentals:', err)
+         setFetchError('Server bilan bog‘lanishda xatolik.')
       } finally {
          setLoading(false)
       }
@@ -97,6 +106,24 @@ export default function AdminRentalsPage() {
          }
       } catch (err) {
          console.error('Error refunding deposit:', err)
+      } finally {
+         setActionLoading(null)
+      }
+   }
+
+   async function handleConfirmCashPayment(rentalId: string) {
+      try {
+         setActionLoading(rentalId)
+         const res = await fetch(`/api/rentals/${rentalId}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paymentStatus: 'PAID' }),
+         })
+         if (res.ok) {
+            await fetchRentals()
+         }
+      } catch (err) {
+         console.error('Error confirming payment:', err)
       } finally {
          setActionLoading(null)
       }
@@ -148,6 +175,12 @@ export default function AdminRentalsPage() {
                </Button>
             </div>
          </div>
+
+         {fetchError && (
+            <div className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/30 p-3 text-xs text-red-700 dark:text-red-300">
+               {fetchError}
+            </div>
+         )}
 
          {/* Metric cards */}
          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -235,6 +268,23 @@ export default function AdminRentalsPage() {
                                  <span>Zalog: ${r.deposit}</span>
                                  <span>Jami: ${r.totalAmount}</span>
                               </div>
+                              <div className="flex justify-between items-center text-[11px]">
+                                 <span className="text-muted-foreground">To‘lov:</span>
+                                 <Badge variant="outline" className="text-[10px]">
+                                    {(r.paymentMethod || 'cash').toUpperCase()} • {r.paymentStatus || 'AWAITING_CASH_PAYMENT'}
+                                 </Badge>
+                              </div>
+                              {r.paymentStatus === 'AWAITING_CASH_PAYMENT' && (
+                                 <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="w-full text-xs"
+                                    disabled={actionLoading === r.id}
+                                    onClick={() => handleConfirmCashPayment(r.id)}
+                                 >
+                                    Naqd to‘lovni tasdiqlash
+                                 </Button>
+                              )}
                               <Button
                                  size="sm"
                                  variant="outline"

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useCallback } from 'react'
 import { format, differenceInCalendarDays, startOfToday, addDays, parseISO } from 'date-fns'
 import { DateRange } from 'react-day-picker'
 import {
@@ -11,8 +11,8 @@ import {
    Check,
    ShoppingCart,
    ArrowRight,
+   CreditCard,
 } from 'lucide-react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 import { cn } from '@/lib/utils'
@@ -23,7 +23,6 @@ import {
    PopoverContent,
    PopoverTrigger,
 } from '@/components/ui/popover'
-import { Badge } from '@/components/ui/badge'
 import {
    Dialog,
    DialogContent,
@@ -33,10 +32,9 @@ import {
 } from '@/components/ui/dialog'
 import { addRentalToLocalCart } from '@/lib/cart'
 import type { ProductWithIncludes } from '@/types/prisma'
+import type { PaymentMethodType, RentalRecord } from '@/types/rental'
 import { PaymeCheckoutDialog } from '@/components/composites/payme-checkout-dialog'
 import { useAuthenticated } from '@/hooks/useAuthentication'
-import { CreditCard } from 'lucide-react'
-import { toast } from 'react-hot-toast'
 import { formatPrice } from '@/lib/currency'
 
 interface BookedRange {
@@ -56,78 +54,74 @@ export default function RentalBooking({
    const tomorrow = addDays(today, 1)
    const [date, setDate] = useState<DateRange | undefined>()
    const [bookedRanges, setBookedRanges] = useState<BookedRange[]>([])
-   const [loadingRanges, setLoadingRanges] = useState(true)
    const [isAddedModalOpen, setIsAddedModalOpen] = useState(false)
-   const { userName, userEmail, userPhone } = useAuthenticated()
-   const [isPaymeDirectOpen, setIsPaymeDirectOpen] = useState(false)
+   const { authenticated, userName, userEmail, userPhone } = useAuthenticated()
+   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
    const [isConflict, setIsConflict] = useState(false)
 
    const dailyPrice =
       product?.discount > 0 ? product.price - product.discount : product.price
-   const deposit = Math.max(30, Math.round(dailyPrice * 0.5))
+   const deposit =
+      product?.deposit && Number(product.deposit) > 0
+         ? Number(product.deposit)
+         : Math.max(30, Math.round(dailyPrice * 0.5))
 
-   async function handleDirectPaymeSuccess(paymentData: any) {
-      if (!date?.from || !date?.to) return
-
+   const fetchAvailability = useCallback(async () => {
+      if (!product?.id) return
       try {
-         const startDate = format(date.from, 'yyyy-MM-dd')
-         const endDate = format(date.to, 'yyyy-MM-dd')
-         const localName = typeof window !== 'undefined' ? localStorage.getItem('user_name') : ''
-         const localEmail = typeof window !== 'undefined' ? localStorage.getItem('user_email') : ''
-         const localPhone = typeof window !== 'undefined' ? localStorage.getItem('user_phone') : ''
-
-         const res = await fetch('/api/rentals', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-               productId: product.id,
-               productTitle: product.title,
-               productImage: product.images?.[0] || '',
-               startDate,
-               endDate,
-               customerName: localName || userName || 'Mijoz',
-               customerEmail: localEmail || userEmail || 'mijoz@example.com',
-               customerPhone: localPhone || userPhone || '+998 90 123 45 67',
-               paymentMethod: 'payme',
-               paymentStatus: 'PAID',
-               transactionId: paymentData.transactionId,
-               paidAmountUzs: paymentData.paidAmountUzs,
-            }),
+         const res = await fetch(`/api/rentals?productId=${encodeURIComponent(product.id)}`, {
+            cache: 'no-store',
          })
-
-         const data = await res.json()
-         if (data.id && typeof window !== 'undefined') {
-            const existing = JSON.parse(localStorage.getItem('my_booked_rental_ids') || '[]')
-            localStorage.setItem('my_booked_rental_ids', JSON.stringify([...existing, data.id]))
+         if (res.ok) {
+            const data = await res.json()
+            setBookedRanges(data.bookedRanges || [])
          }
       } catch (err) {
-         console.error('Direct Payme booking error:', err)
+         console.error('Error fetching booked ranges:', err)
       }
+   }, [product?.id])
+
+   useEffect(() => {
+      fetchAvailability()
+   }, [fetchAvailability])
+
+   async function handleCreateRentals(method: PaymentMethodType): Promise<RentalRecord[]> {
+      if (!date?.from || !date?.to) {
+         throw new Error('Iltimos, arenda sanalarini tanlang.')
+      }
+
+      const startDate = format(date.from, 'yyyy-MM-dd')
+      const endDate = format(date.to, 'yyyy-MM-dd')
+      const localName = typeof window !== 'undefined' ? localStorage.getItem('user_name') : ''
+      const localEmail = typeof window !== 'undefined' ? localStorage.getItem('user_email') : ''
+      const localPhone = typeof window !== 'undefined' ? localStorage.getItem('user_phone') : ''
+
+      const res = await fetch('/api/rentals', {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+            productId: product.id,
+            startDate,
+            endDate,
+            customerName: localName || userName || 'Mijoz',
+            customerEmail: localEmail || userEmail || undefined,
+            customerPhone: localPhone || userPhone || undefined,
+            paymentMethod: method,
+         }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+         if (res.status === 409) {
+            await fetchAvailability()
+         }
+         throw new Error(data.error || 'Arendani band qilishda xatolik yuz berdi.')
+      }
+
+      await fetchAvailability()
+      return [data as RentalRecord]
    }
 
-   // Fetch existing booked ranges for this product
-   useEffect(() => {
-      async function fetchAvailability() {
-         try {
-            setLoadingRanges(true)
-            const res = await fetch(`/api/rentals?productId=${product.id}`)
-            if (res.ok) {
-               const data = await res.json()
-               setBookedRanges(data.bookedRanges || [])
-            }
-         } catch (err) {
-            console.error('Error fetching booked ranges:', err)
-         } finally {
-            setLoadingRanges(false)
-         }
-      }
-
-      if (product?.id) {
-         fetchAvailability()
-      }
-   }, [product.id])
-
-   // Calculate days and check availability when date changes
    const days =
       date?.from && date?.to
          ? Math.max(1, differenceInCalendarDays(date.to, date.from) + 1)
@@ -155,7 +149,6 @@ export default function RentalBooking({
       setIsConflict(conflict)
    }, [date, bookedRanges])
 
-   // Disabled matcher for react-day-picker: today and past dates are disabled, tomorrow is open
    const disabledDates = [
       { before: tomorrow },
       ...bookedRanges.map((r) => ({
@@ -219,7 +212,10 @@ export default function RentalBooking({
 
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 text-[11px] text-amber-800 dark:text-amber-300">
                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-               <span>Mahsulotni yetkazib berish vaqtini inobatga olgan holda, arenda faqat <strong>ertangi kundan ({format(tomorrow, 'dd.MM.yyyy')})</strong> boshlab beriladi. Bugun yopiq.</span>
+               <span>
+                  Mahsulotni yetkazib berish vaqtini inobatga olgan holda, arenda faqat{' '}
+                  <strong>ertangi kundan ({format(tomorrow, 'dd.MM.yyyy')})</strong> boshlab beriladi. Bugun yopiq.
+               </span>
             </div>
 
             <Popover>
@@ -247,7 +243,9 @@ export default function RentalBooking({
                            </span>
                         )
                      ) : (
-                        <span>Sanani tanlash uchun bosing ({format(tomorrow, 'dd.MM.yyyy')} dan boshlab)</span>
+                        <span>
+                           Sanani tanlash uchun bosing ({format(tomorrow, 'dd.MM.yyyy')} dan boshlab)
+                        </span>
                      )}
                   </Button>
                </PopoverTrigger>
@@ -301,13 +299,13 @@ export default function RentalBooking({
                   <span className="font-medium text-foreground">{days} kun</span>
                </div>
                <div className="flex justify-between text-muted-foreground">
-                  <span>Arenda summasi ({days} kun × {formatPrice(dailyPrice)}):</span>
+                  <span>
+                     Arenda summasi ({days} kun × {formatPrice(dailyPrice)}):
+                  </span>
                   <span className="font-medium text-foreground">{formatPrice(rentalCost)}</span>
                </div>
                <div className="flex justify-between text-muted-foreground">
-                  <span className="flex items-center gap-1">
-                     Zalog puli (qaytarib beriladi):
-                  </span>
+                  <span>Zalog puli (qaytarib beriladi):</span>
                   <span className="font-medium text-foreground">{formatPrice(deposit)}</span>
                </div>
                <div className="border-t pt-2 mt-2 flex justify-between font-bold text-sm">
@@ -320,16 +318,16 @@ export default function RentalBooking({
             </div>
          )}
 
-         {/* Add to Cart & Payme Direct Actions */}
+         {/* Book & Cart Actions */}
          <div className="space-y-2 pt-1">
             <Button
                type="button"
-               onClick={() => setIsPaymeDirectOpen(true)}
+               onClick={() => setIsCheckoutOpen(true)}
                disabled={!date?.from || !date?.to || isConflict}
                className="w-full h-11 text-xs font-bold flex items-center justify-center gap-2 bg-[#00CCCC] hover:bg-[#00b3b3] text-white shadow-xs cursor-pointer"
             >
                <CreditCard className="h-4 w-4" />
-               <span>Payme orqali to‘lash ({formatPrice(totalAmount)})</span>
+               <span>Band qilish va to‘lash ({formatPrice(totalAmount)})</span>
             </Button>
 
             <Button
@@ -401,18 +399,17 @@ export default function RentalBooking({
             </DialogContent>
          </Dialog>
 
-         {/* Direct Payme Checkout Modal */}
+         {/* Multi-provider Checkout Modal */}
          <PaymeCheckoutDialog
-            isOpen={isPaymeDirectOpen}
-            onClose={() => setIsPaymeDirectOpen(false)}
+            isOpen={isCheckoutOpen}
+            onClose={() => setIsCheckoutOpen(false)}
             amountUsd={totalAmount}
             items={[{ product, days, deposit, totalAmount }]}
             customerName={userName || 'Mijoz'}
-            customerPhone={'+998 90 123 45 67'}
+            customerPhone={userPhone || ''}
             customerEmail={userEmail || ''}
-            onPaymentSuccess={async (paymentData) => {
-               await handleDirectPaymeSuccess(paymentData)
-            }}
+            authenticated={authenticated}
+            onCreateRentals={handleCreateRentals}
          />
       </div>
    )

@@ -1,38 +1,76 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
-import { getAuthenticatedUser, requireAdmin, verifyOriginForMutation } from '@/lib/server-auth'
+import { requireAdmin, requireAuth, verifyOriginForMutation } from '@/lib/server-auth'
 import { isUserAdmin, isUserSuperAdmin, normalizeEmail } from '@/lib/users-store'
-import { getAllRentals, updateRental, deleteRental } from '@/lib/rentals-store'
+import { RentalServiceError, assertDatabaseReady } from '@/lib/rental-service'
+import type { PaymentStatusType, RentalStatusType } from '@/types/rental'
 
 export const dynamic = 'force-dynamic'
+
+const VALID_RENTAL_STATUSES: RentalStatusType[] = [
+   'PENDING',
+   'ACTIVE',
+   'RETURNED',
+   'CANCELLED',
+]
+
+const VALID_ADMIN_PAYMENT_STATUSES: PaymentStatusType[] = [
+   'AWAITING_PAYMENT',
+   'AWAITING_CASH_PAYMENT',
+   'PROCESSING',
+   'PAID',
+   'FAILED',
+   'CANCELLED',
+   'REFUNDED',
+]
+
+function isRentalOwner(rental: any, user: any): boolean {
+   if (!rental || !user) return false
+   if (rental.userId && rental.userId === user.id) return true
+   if (
+      user.email &&
+      rental.customerEmail &&
+      normalizeEmail(rental.customerEmail) === normalizeEmail(user.email)
+   ) {
+      return true
+   }
+   return false
+}
 
 export async function GET(
    request: NextRequest,
    { params }: { params: { rentalId: string } }
 ) {
    try {
-      let rental: any = null
-      try {
-         rental = await prisma.rental.findUnique({
-            where: { id: params.rentalId },
-         })
-      } catch (dbErr) {
-         console.warn('[Rental GET] Prisma lookup skipped:', dbErr)
-      }
+      assertDatabaseReady()
 
-      if (!rental) {
-         const rentals = getAllRentals()
-         rental = rentals.find((r) => r.id === params.rentalId)
-      }
+      const { user, errorResponse } = await requireAuth(request)
+      if (errorResponse) return errorResponse
+
+      const rental = await prisma.rental.findUnique({
+         where: { id: params.rentalId },
+      })
 
       if (!rental) {
          return NextResponse.json({ error: 'Rental topilmadi' }, { status: 404 })
       }
 
+      const isAdmin = isUserAdmin(user) || isUserSuperAdmin(user)
+      if (!isAdmin && !isRentalOwner(rental, user)) {
+         return NextResponse.json(
+            { error: 'Ruxsat berilmagan. Ushbu arendani ko‘rish huquqingiz yo‘q.' },
+            { status: 403 }
+         )
+      }
+
       return NextResponse.json(rental)
    } catch (error: any) {
+      if (error instanceof RentalServiceError) {
+         return NextResponse.json({ error: error.message }, { status: error.status })
+      }
+      console.error('[Rental GET error]', error)
       return NextResponse.json(
-         { error: error?.message || 'Arenda ma’lumotini olishda xatolik' },
+         { error: 'Arenda ma’lumotini olishda xatolik yuz berdi' },
          { status: 500 }
       )
    }
@@ -46,21 +84,23 @@ export async function PATCH(
    if (originError) return originError
 
    try {
-      const caller = await getAuthenticatedUser(request)
-      if (!caller) {
-         return NextResponse.json(
-            { error: 'Ushbu amal uchun tizimga kirish talab qilinadi' },
-            { status: 401 }
-         )
+      assertDatabaseReady()
+
+      const { user: caller, errorResponse } = await requireAuth(request)
+      if (errorResponse) return errorResponse
+
+      const existingRental = await prisma.rental.findUnique({
+         where: { id: params.rentalId },
+      })
+
+      if (!existingRental) {
+         return NextResponse.json({ error: 'Rental topilmadi' }, { status: 404 })
       }
 
-      const existingRental = getAllRentals().find((r) => r.id === params.rentalId)
       const isAdmin = isUserAdmin(caller) || isUserSuperAdmin(caller)
-      const isOwner =
-         existingRental &&
-         normalizeEmail(existingRental.customerEmail) === normalizeEmail(caller.email)
+      const isOwner = isRentalOwner(existingRental, caller)
 
-      const body = await request.json()
+      const body = await request.json().catch(() => ({}))
       const {
          status,
          isDepositRefunded,
@@ -71,10 +111,12 @@ export async function PATCH(
          returnPhotos,
          returnNotes,
          depositRefundAmount,
+         paymentStatus,
       } = body
 
       const isAdminOnlyMutation =
          status !== undefined ||
+         paymentStatus !== undefined ||
          typeof isDepositRefunded === 'boolean' ||
          handoverPhotos !== undefined ||
          handoverNotes !== undefined ||
@@ -84,7 +126,7 @@ export async function PATCH(
 
       if (isAdminOnlyMutation && !isAdmin) {
          return NextResponse.json(
-            { error: 'Ruxsat berilmagan. Ijara holati va zalogni faqat admin o‘zgartira oladi.' },
+            { error: 'Ruxsat berilmagan. Ijara holati, to‘lov va zalogni faqat admin o‘zgartira oladi.' },
             { status: 403 }
          )
       }
@@ -96,70 +138,72 @@ export async function PATCH(
          )
       }
 
-      const updates: any = {}
-      if (isAdmin && status) updates.status = status
+      if (status !== undefined && !VALID_RENTAL_STATUSES.includes(status)) {
+         return NextResponse.json({ error: 'Noto‘g‘ri arenda holati.' }, { status: 400 })
+      }
+
+      if (
+         paymentStatus !== undefined &&
+         !VALID_ADMIN_PAYMENT_STATUSES.includes(paymentStatus)
+      ) {
+         return NextResponse.json({ error: 'Noto‘g‘ri to‘lov holati.' }, { status: 400 })
+      }
+
+      const data: Record<string, any> = {}
+      if (isAdmin && status) data.status = status
       if (isAdmin && typeof isDepositRefunded === 'boolean') {
-         updates.isDepositRefunded = isDepositRefunded
-         if (isDepositRefunded) {
-            updates.depositRefundedAt = new Date().toISOString()
+         data.isDepositRefunded = isDepositRefunded
+         data.depositRefundedAt = isDepositRefunded ? new Date() : null
+      }
+      if (isAdmin && depositRefundAmount !== undefined) {
+         const parsedAmount = Number(depositRefundAmount)
+         if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+            return NextResponse.json({ error: 'Noto‘g‘ri zalog qaytarish summasi.' }, { status: 400 })
+         }
+         data.depositRefundAmount = parsedAmount
+      }
+      if (isAdmin && paymentStatus) {
+         data.paymentStatus = paymentStatus
+         if (paymentStatus === 'PAID') {
+            data.paidAt = existingRental.paidAt || new Date()
+            data.expiresAt = null
          }
       }
       if (typeof renterAgreed === 'boolean') {
-         updates.renterAgreed = renterAgreed
-         updates.renterAgreedAt = new Date().toISOString()
+         data.renterAgreed = renterAgreed
+         data.renterAgreedAt = renterAgreed ? new Date() : null
       }
-      if (agreementDetails) updates.agreementDetails = agreementDetails
-      if (isAdmin && handoverPhotos) {
-         updates.handoverPhotos = handoverPhotos
-         updates.handedOverAt = new Date().toISOString()
+      if (agreementDetails !== undefined) {
+         data.agreementDetails = agreementDetails
       }
-      if (isAdmin && handoverNotes !== undefined) updates.handoverNotes = handoverNotes
-
-      if (isAdmin && returnPhotos) {
-         updates.returnPhotos = returnPhotos
-         updates.returnedAt = new Date().toISOString()
+      if (isAdmin && Array.isArray(handoverPhotos)) {
+         data.handoverPhotos = handoverPhotos.filter((p: unknown) => typeof p === 'string')
+         data.handedOverAt = new Date()
       }
-      if (isAdmin && returnNotes !== undefined) updates.returnNotes = returnNotes
-      if (isAdmin && depositRefundAmount !== undefined) updates.depositRefundAmount = depositRefundAmount
-
-      const updated = updateRental(params.rentalId, updates)
-
-      try {
-         await prisma.rental.update({
-            where: { id: params.rentalId },
-            data: {
-               ...(isAdmin && status ? { status } : {}),
-               ...(isAdmin && typeof isDepositRefunded === 'boolean'
-                  ? {
-                       isDepositRefunded,
-                       depositRefundedAt: isDepositRefunded ? new Date() : null,
-                    }
-                  : {}),
-               ...(typeof renterAgreed === 'boolean'
-                  ? {
-                       renterAgreed,
-                       renterAgreedAt: renterAgreed ? new Date() : null,
-                    }
-                  : {}),
-               ...(isAdmin && handoverPhotos ? { handoverPhotos, handedOverAt: new Date() } : {}),
-               ...(isAdmin && handoverNotes !== undefined ? { handoverNotes } : {}),
-               ...(isAdmin && returnPhotos ? { returnPhotos, returnedAt: new Date() } : {}),
-               ...(isAdmin && returnNotes !== undefined ? { returnNotes } : {}),
-            },
-         })
-      } catch (dbErr) {
-         console.warn('[Rental PATCH] Prisma DB update skipped:', dbErr)
+      if (isAdmin && handoverNotes !== undefined) {
+         data.handoverNotes = typeof handoverNotes === 'string' ? handoverNotes : null
+      }
+      if (isAdmin && Array.isArray(returnPhotos)) {
+         data.returnPhotos = returnPhotos.filter((p: unknown) => typeof p === 'string')
+         data.returnedAt = new Date()
+      }
+      if (isAdmin && returnNotes !== undefined) {
+         data.returnNotes = typeof returnNotes === 'string' ? returnNotes : null
       }
 
-      if (!updated) {
-         return NextResponse.json({ error: 'Rental topilmadi' }, { status: 404 })
-      }
+      const updated = await prisma.rental.update({
+         where: { id: params.rentalId },
+         data,
+      })
 
       return NextResponse.json(updated)
    } catch (error: any) {
-      console.error('Rental PATCH error:', error)
+      if (error instanceof RentalServiceError) {
+         return NextResponse.json({ error: error.message }, { status: error.status })
+      }
+      console.error('[Rental PATCH error]', error)
       return NextResponse.json(
-         { error: error?.message || 'Statusni yangilashda xatolik' },
+         { error: 'Arenda holatini yangilashda xatolik yuz berdi' },
          { status: 500 }
       )
    }
@@ -173,15 +217,11 @@ export async function DELETE(
    if (errorResponse) return errorResponse
 
    try {
-      deleteRental(params.rentalId)
+      assertDatabaseReady()
 
-      try {
-         await prisma.rental.delete({
-            where: { id: params.rentalId },
-         })
-      } catch (dbErr) {
-         console.warn('[Rental DELETE] Prisma delete skipped:', dbErr)
-      }
+      await prisma.rental.delete({
+         where: { id: params.rentalId },
+      })
 
       return NextResponse.json({
          status: 'success',
@@ -189,8 +229,15 @@ export async function DELETE(
          id: params.rentalId,
       })
    } catch (error: any) {
+      if (error instanceof RentalServiceError) {
+         return NextResponse.json({ error: error.message }, { status: error.status })
+      }
+      if (error?.code === 'P2025') {
+         return NextResponse.json({ error: 'Rental topilmadi' }, { status: 404 })
+      }
+      console.error('[Rental DELETE error]', error)
       return NextResponse.json(
-         { error: error?.message || 'Arendani o‘chirishda xatolik' },
+         { error: 'Arendani o‘chirishda xatolik yuz berdi' },
          { status: 500 }
       )
    }

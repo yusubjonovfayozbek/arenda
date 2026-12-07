@@ -1,23 +1,17 @@
 'use client'
 
 import React, { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
 import {
    ShieldCheck,
-   Clock,
-   CheckCircle2,
    AlertCircle,
    User,
    Phone,
    Mail,
-   MapPin,
-   Check,
-   Loader2,
-   ArrowRight,
    CreditCard,
-   Sparkles,
-   Lock,
+   Banknote,
+   LogIn,
 } from 'lucide-react'
+import Link from 'next/link'
 
 import { Separator } from '@/components/native/separator'
 import { Button } from '@/components/ui/button'
@@ -37,11 +31,11 @@ import { useCartContext } from '@/state/Cart'
 import { PaymeCheckoutDialog } from '@/components/composites/payme-checkout-dialog'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { formatPrice } from '@/lib/currency'
+import type { PaymentMethodType, RentalRecord } from '@/types/rental'
 
 export function Receipt() {
-   const router = useRouter()
    const { cart, dispatchCart } = useCartContext()
-   const { userName, userEmail, userPhone } = useAuthenticated()
+   const { authenticated, userName, userEmail, userPhone } = useAuthenticated()
 
    const items = cart?.items || []
    const totals = calculateRentalTotals(items)
@@ -49,17 +43,13 @@ export function Receipt() {
    // Checkout modal states
    const [isCheckoutOpen, setIsCheckoutOpen] = useState(false)
    const [isPaymeModalOpen, setIsPaymeModalOpen] = useState(false)
-   const [selectedMethod, setSelectedMethod] = useState<'payme' | 'click' | 'uzum'>('payme')
-   const [isSubmitting, setIsSubmitting] = useState(false)
+   const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>('cash')
    const [errorMessage, setErrorMessage] = useState<string | null>(null)
-   const [successData, setSuccessData] = useState<any[] | null>(null)
-   const [latestPayment, setLatestPayment] = useState<any | null>(null)
 
    // Customer inputs
    const [customerName, setCustomerName] = useState('')
    const [customerPhone, setCustomerPhone] = useState('')
    const [customerEmail, setCustomerEmail] = useState('')
-   const [customerAddress, setCustomerAddress] = useState('')
 
    useEffect(() => {
       const localName = typeof window !== 'undefined' ? localStorage.getItem('user_name') : ''
@@ -70,7 +60,7 @@ export function Receipt() {
       if (localPhone || userPhone) setCustomerPhone(localPhone || userPhone || '')
       if (localEmail || userEmail) setCustomerEmail(localEmail || userEmail || '')
 
-      if (!localPhone && !userPhone) {
+      if (authenticated && !localPhone && !userPhone) {
          fetch('/api/profile', { cache: 'no-store' })
             .then((r) => (r.ok ? r.json() : null))
             .then((data) => {
@@ -86,12 +76,16 @@ export function Receipt() {
             })
             .catch(() => {})
       }
-   }, [userName, userEmail, userPhone])
+   }, [authenticated, userName, userEmail, userPhone])
 
-   // Start Checkout - Payment is mandatory before booking can be created
    function handleInitiateCheckout(e: React.FormEvent) {
       e.preventDefault()
       if (items.length === 0) return
+
+      if (!authenticated) {
+         setErrorMessage('Buyurtmani rasmiylashtirish uchun avval tizimga kiring.')
+         return
+      }
 
       if (!customerName.trim() || !customerPhone.trim()) {
          setErrorMessage('Iltimos, ismingiz va telefon raqamingizni kiriting.')
@@ -99,85 +93,50 @@ export function Receipt() {
       }
 
       setErrorMessage(null)
-
-      // To‘lovsiz rasmiylashtirilmaydi - faqat to‘lov tasdiqlangandan so‘ng adminga ko‘rinadi
+      setIsCheckoutOpen(false)
       setIsPaymeModalOpen(true)
    }
 
-   // Process booking after payment confirmation
-   async function processBookingAndSave(paymentInfo: any) {
-      try {
-         setIsSubmitting(true)
-         setErrorMessage(null)
+   async function createTransactionalRentals(method: PaymentMethodType): Promise<RentalRecord[]> {
+      const createdRentals: RentalRecord[] = []
 
-         const createdRentals: any[] = []
-         const newBookedIds: string[] = []
+      for (const item of items) {
+         const product = item.product || {}
+         const res = await fetch('/api/rentals', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               productId: item.productId || product.id,
+               startDate: item.startDate,
+               endDate: item.endDate,
+               customerName: customerName.trim(),
+               customerPhone: customerPhone.trim(),
+               customerEmail: customerEmail.trim() || undefined,
+               paymentMethod: method,
+            }),
+         })
 
-         for (const item of items) {
-            const product = item.product || {}
-            const res = await fetch('/api/rentals', {
-               method: 'POST',
-               headers: { 'Content-Type': 'application/json' },
-               body: JSON.stringify({
-                  productId: item.productId || product.id,
-                  productTitle: product.title || 'Arenda Mahsuloti',
-                  productImage: (product.images && product.images[0]) || '',
-                  startDate: item.startDate,
-                  endDate: item.endDate,
-                  days: item.days,
-                  dailyPrice: item.dailyPrice,
-                  deposit: item.deposit,
-                  totalAmount: item.totalAmount,
-                  customerName: customerName.trim(),
-                  customerPhone: customerPhone.trim(),
-                  customerEmail: customerEmail.trim() || undefined,
-                  paymentMethod: paymentInfo.paymentMethod,
-                  paymentStatus: paymentInfo.paymentStatus,
-                  transactionId: paymentInfo.transactionId,
-                  paidAmountUzs: paymentInfo.paidAmountUzs,
-               }),
-            })
-
-            const data = await res.json()
-            if (!res.ok) {
-               throw new Error(data.error || 'Arendani saqlashda xatolik yuz berdi')
-            }
-
-            createdRentals.push(data)
-            if (data.id) newBookedIds.push(data.id)
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'Arendani saqlashda xatolik yuz berdi')
          }
 
-         // Save booked IDs to localStorage so user immediately sees them in "Mening arendalarim"
-         if (typeof window !== 'undefined') {
-            try {
-               const existing = JSON.parse(localStorage.getItem('my_booked_rental_ids') || '[]')
-               localStorage.setItem(
-                  'my_booked_rental_ids',
-                  JSON.stringify([...existing, ...newBookedIds])
-               )
-               if (customerPhone.trim()) {
-                  localStorage.setItem('user_phone', customerPhone.trim())
-               }
-            } catch {
-               // ignore
-            }
-         }
-
-         // Clear cart
-         clearLocalCart()
-         dispatchCart({ items: [] })
-
-         setLatestPayment(paymentInfo)
-         setSuccessData(createdRentals)
-      } catch (err: any) {
-         console.error('Order checkout error:', err)
-         setErrorMessage(err.message || 'Xatolik yuz berdi. Qaytadan urinib ko‘ring.')
-      } finally {
-         setIsSubmitting(false)
+         createdRentals.push(data as RentalRecord)
       }
-   }
 
-   const formattedUzs = formatPrice(totals.grandTotal)
+      if (typeof window !== 'undefined' && customerPhone.trim()) {
+         try {
+            localStorage.setItem('user_phone', customerPhone.trim())
+         } catch {
+            // ignore
+         }
+      }
+
+      clearLocalCart()
+      dispatchCart({ items: [] })
+
+      return createdRentals
+   }
 
    return (
       <>
@@ -226,6 +185,10 @@ export function Receipt() {
                      Qo‘llab-quvvatlanadigan to‘lovlar:
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
+                     <div className="h-6 px-2 rounded bg-emerald-600 text-white font-bold text-[11px] flex items-center gap-1">
+                        <Banknote className="h-3 w-3" />
+                        Naqd pul
+                     </div>
                      <div className="h-6 px-2 rounded bg-[#00CCCC] text-white font-extrabold text-[11px] flex items-center">
                         payme
                      </div>
@@ -235,7 +198,6 @@ export function Receipt() {
                      <div className="h-6 px-2 rounded bg-[#7000FF] text-white font-bold text-[11px] flex items-center">
                         Uzum
                      </div>
-                     <span className="text-[10px] text-muted-foreground ml-1">Uzcard / Humo</span>
                   </div>
                </div>
             </CardContent>
@@ -247,7 +209,7 @@ export function Receipt() {
                   className="w-full h-11 text-xs font-bold flex items-center justify-center gap-2 bg-[#00CCCC] hover:bg-[#00b3b3] text-white shadow-xs cursor-pointer"
                >
                   <CreditCard className="h-4 w-4" />
-                  <span>Payme orqali to‘lash va rasmiylashtirish</span>
+                  <span>To‘lov usulini tanlash va rasmiylashtirish</span>
                </Button>
             </CardFooter>
          </Card>
@@ -255,84 +217,30 @@ export function Receipt() {
          {/* Rasmiylashtirish (Checkout) Dialog */}
          <Dialog open={isCheckoutOpen} onOpenChange={setIsCheckoutOpen}>
             <DialogContent className="sm:max-w-[500px]">
-               {successData ? (
-                  // Success confirmation view with Payme electronic check
-                  <div className="py-4 space-y-4 text-center">
-                     <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-                        <Check className="h-8 w-8 stroke-[3]" />
-                     </div>
-                     <div className="space-y-1">
-                        <DialogTitle className="text-xl font-bold font-['Space_Grotesk',sans-serif]">
-                           Arenda muvaffaqiyatli rasmiylashtirildi!
-                        </DialogTitle>
-                        <DialogDescription className="text-xs">
-                           To‘lov Payme tizimi orqali qabul qilindi. Mahsulot siz uchun band qilindi.
-                        </DialogDescription>
-                     </div>
+               <DialogHeader>
+                  <DialogTitle className="text-lg font-bold flex items-center gap-2">
+                     <CreditCard className="h-5 w-5 text-primary" />
+                     To‘lov va Arendani Rasmiylashtirish
+                  </DialogTitle>
+                  <DialogDescription className="text-xs">
+                     Aloqa ma’lumotlaringiz va qulay to‘lov usulini tanlang.
+                  </DialogDescription>
+               </DialogHeader>
 
-                     {/* Electronic Check */}
-                     <div className="rounded-xl border bg-muted/40 p-4 space-y-2 text-xs font-mono text-left">
-                        <div className="flex justify-between border-b pb-1.5 font-bold">
-                           <span className="text-muted-foreground">To‘lov tizimi:</span>
-                           <span className="text-[#00CCCC] uppercase">{latestPayment?.paymentMethod || 'PAYME'}</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">Tranzaksiya:</span>
-                           <span className="truncate max-w-[200px]">{latestPayment?.transactionId || `PAYME_${Date.now()}`}</span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">To‘langan summa:</span>
-                           <span className="font-bold text-emerald-600">
-                              {formatPrice(latestPayment?.paidAmountUzs || totals.grandTotal)}
-                           </span>
-                        </div>
-                        <div className="flex justify-between">
-                           <span className="text-muted-foreground">Mijoz:</span>
-                           <span>{customerName}</span>
-                        </div>
-                        <div className="flex justify-between border-t pt-1.5 font-bold">
-                           <span className="text-muted-foreground">Holati:</span>
-                           <span className="text-emerald-600">To‘landi (0% komissiya)</span>
-                        </div>
-                     </div>
-
-                     <div className="grid grid-cols-2 gap-2 pt-2">
-                        <Button
-                           variant="outline"
-                           onClick={() => {
-                              setIsCheckoutOpen(false)
-                              setSuccessData(null)
-                              router.push('/products')
-                           }}
-                           className="text-xs"
-                        >
-                           Katalogga qaytish
+               {!authenticated ? (
+                  <div className="py-4 text-center space-y-3">
+                     <p className="text-xs text-muted-foreground">
+                        Arendani rasmiylashtirish uchun avval shaxsiy hisobingizga kiring.
+                     </p>
+                     <Link href="/login">
+                        <Button className="text-xs font-bold gap-1.5 cursor-pointer">
+                           <LogIn className="h-4 w-4" />
+                           Tizimga kirish
                         </Button>
-                        <Button
-                           onClick={() => {
-                              setIsCheckoutOpen(false)
-                              setSuccessData(null)
-                              router.push('/my-rentals')
-                           }}
-                           className="text-xs font-bold bg-primary text-primary-foreground"
-                        >
-                           Mening arendalarim
-                        </Button>
-                     </div>
+                     </Link>
                   </div>
                ) : (
-                  // Checkout form with Payment Method selector
                   <>
-                     <DialogHeader>
-                        <DialogTitle className="text-lg font-bold flex items-center gap-2">
-                           <CreditCard className="h-5 w-5 text-primary" />
-                           To‘lov va Arendani Rasmiylashtirish
-                        </DialogTitle>
-                        <DialogDescription className="text-xs">
-                           Payme yoki boshqa to‘lov tizimi orqali to‘lovni xavfsiz amalga oshiring.
-                        </DialogDescription>
-                     </DialogHeader>
-
                      {errorMessage && (
                         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-destructive text-xs">
                            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
@@ -341,16 +249,31 @@ export function Receipt() {
                      )}
 
                      <form onSubmit={handleInitiateCheckout} className="space-y-4 pt-1">
-                        {/* 1. To‘lov usulini tanlash */}
+                        {/* Payment method selector */}
                         <div className="space-y-1.5">
                            <Label className="text-xs font-semibold text-foreground uppercase tracking-wider block">
-                              To‘lov tizimini tanlang:
+                              To‘lov usulini tanlang:
                            </Label>
-                           <div className="grid grid-cols-3 gap-2">
-                              {/* Payme */}
-                              <div
+                           <div className="grid grid-cols-4 gap-2">
+                              <button
+                                 type="button"
+                                 onClick={() => setSelectedMethod('cash')}
+                                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
+                                    selectedMethod === 'cash'
+                                       ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 ring-2 ring-emerald-600'
+                                       : 'hover:border-primary/40'
+                                 }`}
+                              >
+                                 <div className="h-6 px-2 rounded bg-emerald-600 text-white font-bold text-[10px] flex items-center">
+                                    Naqd
+                                 </div>
+                                 <span className="text-[10px] font-semibold text-foreground">Topshirishda</span>
+                              </button>
+
+                              <button
+                                 type="button"
                                  onClick={() => setSelectedMethod('payme')}
-                                 className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
                                     selectedMethod === 'payme'
                                        ? 'border-[#00CCCC] bg-[#00CCCC]/10 ring-2 ring-[#00CCCC]'
                                        : 'hover:border-primary/40'
@@ -359,13 +282,13 @@ export function Receipt() {
                                  <div className="h-6 px-2 rounded bg-[#00CCCC] text-white font-extrabold text-[11px] flex items-center">
                                     payme
                                  </div>
-                                 <span className="text-[10px] font-semibold text-foreground">Karta / App</span>
-                              </div>
+                                 <span className="text-[10px] font-semibold text-foreground">Onlayn</span>
+                              </button>
 
-                              {/* CLICK */}
-                              <div
+                              <button
+                                 type="button"
                                  onClick={() => setSelectedMethod('click')}
-                                 className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
                                     selectedMethod === 'click'
                                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 ring-2 ring-blue-500'
                                        : 'hover:border-primary/40'
@@ -375,12 +298,12 @@ export function Receipt() {
                                     CLICK
                                  </div>
                                  <span className="text-[10px] font-semibold text-foreground">Click Up</span>
-                              </div>
+                              </button>
 
-                              {/* Uzum Bank */}
-                              <div
+                              <button
+                                 type="button"
                                  onClick={() => setSelectedMethod('uzum')}
-                                 className={`p-3 rounded-xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                                 className={`p-2.5 rounded-xl border flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
                                     selectedMethod === 'uzum'
                                        ? 'border-[#7000FF] bg-[#7000FF]/10 ring-2 ring-[#7000FF]'
                                        : 'hover:border-primary/40'
@@ -390,7 +313,7 @@ export function Receipt() {
                                     Uzum
                                  </div>
                                  <span className="text-[10px] font-semibold text-foreground">Uzum Bank</span>
-                              </div>
+                              </button>
                            </div>
                         </div>
 
@@ -451,39 +374,20 @@ export function Receipt() {
 
                         {/* Total Summary */}
                         <div className="p-3 rounded-lg bg-muted/60 border text-xs flex items-center justify-between font-mono">
-                           <span className="text-muted-foreground font-sans font-medium">To‘lanadigan:</span>
-                           <div className="text-right">
-                              <span className="font-bold text-base text-foreground block">
-                                 {formatPrice(totals.grandTotal)}
-                              </span>
-                           </div>
-                        </div>
-
-                        {/* Mandatory Payment Notice */}
-                        <div className="flex items-start gap-2 rounded-lg border border-teal-500/30 bg-teal-500/10 p-2.5 text-[11px] text-teal-800 dark:text-teal-300">
-                           <ShieldCheck className="h-4 w-4 shrink-0 mt-0.5 text-[#00CCCC]" />
-                           <p>
-                              <strong>To‘lov majburiy:</strong> To‘lov to‘liq amalga oshirilgandan so‘nggina arenda rasmiylashtiriladi va adminga ko‘rinadi. To‘lov qilinmasa buyurtma qabul qilinmaydi.
-                           </p>
+                           <span className="text-muted-foreground font-sans font-medium">Jami to‘lanadigan:</span>
+                           <span className="font-bold text-base text-foreground">
+                              {formatPrice(totals.grandTotal)}
+                           </span>
                         </div>
 
                         <div className="pt-1">
                            <Button
                               type="submit"
-                              disabled={isSubmitting || !customerName.trim() || !customerPhone.trim()}
+                              disabled={!customerName.trim() || !customerPhone.trim()}
                               className="w-full h-11 text-xs font-bold bg-[#00CCCC] hover:bg-[#00b3b3] text-white flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                            >
-                              {isSubmitting ? (
-                                 <>
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                    Arenda rasmiylashtirilmoqda...
-                                 </>
-                              ) : (
-                                 <>
-                                    <CreditCard className="h-4 w-4" />
-                                    To‘lovga o‘tish va rasmiylashtirish ({formatPrice(totals.grandTotal)})
-                                 </>
-                              )}
+                              <CreditCard className="h-4 w-4" />
+                              Davom etish ({formatPrice(totals.grandTotal)})
                            </Button>
                         </div>
                      </form>
@@ -492,7 +396,7 @@ export function Receipt() {
             </DialogContent>
          </Dialog>
 
-         {/* Interactive Payme Checkout Modal */}
+         {/* Transactional Multi-provider Checkout Modal */}
          <PaymeCheckoutDialog
             isOpen={isPaymeModalOpen}
             onClose={() => setIsPaymeModalOpen(false)}
@@ -502,10 +406,8 @@ export function Receipt() {
             customerPhone={customerPhone}
             customerEmail={customerEmail}
             initialMethod={selectedMethod}
-            onPaymentSuccess={async (paymentData) => {
-               setIsPaymeModalOpen(false)
-               await processBookingAndSave(paymentData)
-            }}
+            authenticated={authenticated}
+            onCreateRentals={createTransactionalRentals}
          />
       </>
    )

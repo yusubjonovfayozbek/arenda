@@ -6,12 +6,12 @@
     "email": "admin@arenda.uz",
     "phone": "+998 90 000 00 01",
     "role": "SUPER_ADMIN",
-    "passwordHash": "612c3d1b761b03c342b6ed30e7d697f423a408b41ff731c5004467b42a970eb7da964233e7361dfcac031513f13cb4cb01833d1da1df4d158c17fdb958dcb563",
-    "salt": "1da0c90f13f6210be14859aaffb1d0b0",
+    "passwordHash": "",
+    "salt": "",
     "isEmailVerified": true,
     "isPhoneVerified": true,
     "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2026-11-08T15:35:40.383Z"
+    "updatedAt": "2026-12-07T09:36:56.638Z"
   },
   {
     "id": "user_1",
@@ -19,15 +19,15 @@
     "email": "yusubjonovfayozbek1@gmail.com",
     "phone": "+998 90 123 45 67",
     "role": "USER",
-    "passwordHash": "0ec2ecfd52cfb87c7695065fbd72ac20b52278bebeca023413d10da83a086f522783b4234d89226c39530d9a8892f68e15af932f66c0835c2c3a29aa6af91561",
-    "salt": "835f7c057bd1f1214e6cacd47df56042",
+    "passwordHash": "",
+    "salt": "",
     "isEmailVerified": true,
     "isPhoneVerified": true,
     "birthday": "1998-08-20",
     "bio": "Arenda platformasi foydalanuvchisi",
     "image": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
     "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2026-11-08T15:35:40.383Z"
+    "updatedAt": "2026-12-07T09:36:56.638Z"
   },
   {
     "id": "user_2",
@@ -35,14 +35,14 @@
     "email": "fayozchekyusubhonov@gmail.com",
     "phone": "+998 90 123 45 67",
     "role": "USER",
-    "passwordHash": "0ec2ecfd52cfb87c7695065fbd72ac20b52278bebeca023413d10da83a086f522783b4234d89226c39530d9a8892f68e15af932f66c0835c2c3a29aa6af91561",
-    "salt": "835f7c057bd1f1214e6cacd47df56042",
+    "passwordHash": "",
+    "salt": "",
     "isEmailVerified": true,
     "isPhoneVerified": true,
     "birthday": "1998-08-20",
     "bio": "Arenda platformasi foydalanuvchisi",
     "image": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
     "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2026-11-08T15:35:40.383Z"
+    "updatedAt": "2026-12-07T09:36:56.638Z"
   }
 ]

@@ -646,15 +646,19 @@ const mockProxy = new Proxy(
    }
 )
 
+declare global {
+   // eslint-disable-next-line no-var
+   var __storefrontPrismaClient: any | undefined
+}
+
 let prismaInstance: any
+let databaseConfigured = false
 let dbBootstrapStarted = false
 
 async function bootstrapDatabase(db: any) {
    if (dbBootstrapStarted) return
    dbBootstrapStarted = true
    try {
-      console.log('[Prisma DB] Initializing database core seeds...')
-      // 1. Ensure Default Author exists for Blogs
       await db.author.upsert({
          where: { id: authorData.id },
          update: {
@@ -670,7 +674,6 @@ async function bootstrapDatabase(db: any) {
          },
       }).catch(() => {})
 
-      // 2. Ensure Default Brands exist
       for (const brand of brandsData) {
          await db.brand.upsert({
             where: { id: brand.id },
@@ -684,7 +687,6 @@ async function bootstrapDatabase(db: any) {
          }).catch(() => {})
       }
 
-      // Also ensure generic brand exists
       await db.brand.upsert({
          where: { id: 'brand_general' },
          update: { title: 'Arenda' },
@@ -695,7 +697,6 @@ async function bootstrapDatabase(db: any) {
          },
       }).catch(() => {})
 
-      // 3. Ensure Default Categories exist
       for (const cat of categoriesData) {
          await db.category.upsert({
             where: { id: cat.id },
@@ -708,7 +709,6 @@ async function bootstrapDatabase(db: any) {
          }).catch(() => {})
       }
 
-      // 4. Ensure Super Admin User exists
       const { getAllUsers } = require('./users-store')
       const superAdmin = getAllUsers().find((u: any) => u.login === 'admin' || u.role === 'SUPER_ADMIN')
       if (superAdmin) {
@@ -733,121 +733,36 @@ async function bootstrapDatabase(db: any) {
             },
          }).catch(() => {})
       }
-
-      // 5. Seed initial products if DB table has 0 products
-      try {
-         const count = await db.product.count()
-         if (count === 0) {
-            console.log('[Prisma DB] Seeding all existing products (including custom products)...')
-            const { getAllProducts } = require('./products-store')
-            for (const p of getAllProducts()) {
-               await db.product.create({
-                  data: {
-                     id: p.id,
-                     title: p.title,
-                     price: p.price,
-                     discount: p.discount,
-                     deposit: p.deposit || Math.round(p.price * 0.5),
-                     stock: p.stock,
-                     description: p.description,
-                     images: p.images,
-                     isAvailable: p.isAvailable,
-                     isFeatured: p.isFeatured,
-                     brandId: p.brandId || 'brand_bkid',
-                     categories: {
-                        connect: p.categories?.map((c: any) => ({ id: c.id })) || [{ id: 'cat_electronics' }],
-                     },
-                  },
-               }).catch(() => {})
-            }
-         }
-      } catch {}
-
-      // 6. Seed initial blogs if DB table has 0 blogs
-      try {
-         const blogCount = await db.blog.count()
-         if (blogCount === 0) {
-            console.log('[Prisma DB] Seeding initial news/blogs...')
-            for (const b of blogsData) {
-               await db.blog.create({
-                  data: {
-                     slug: b.slug,
-                     title: b.title,
-                     description: b.description,
-                     content: b.content,
-                     image: b.image,
-                     categories: b.categories,
-                     keywords: b.keywords,
-                     authorId: authorData.id,
-                  },
-               }).catch(() => {})
-            }
-         }
-      } catch {}
-
-      console.log('[Prisma DB] Database bootstrap complete!')
    } catch (err) {
-      console.warn('[Prisma DB] Bootstrap skipped or error:', err)
+      console.warn('[Prisma DB] Bootstrap warning:', err)
    }
 }
 
-try {
-   const dbUrl = process.env.DATABASE_URL || ''
-   const isRender = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID || process.env.IS_RENDER)
-   const isUnreachableInternal = !isRender && dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
+const dbUrl = process.env.DATABASE_URL || ''
+const isRender = Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID || process.env.IS_RENDER)
+const isUnreachableInternal = !isRender && dbUrl.includes('dpg-') && !dbUrl.includes('.render.com')
 
-   if (dbUrl && dbUrl.startsWith('postgres') && !isUnreachableInternal) {
-      const { PrismaClient } = require('@prisma/client')
-      const realPrisma = new PrismaClient()
-
-      // Launch bootstrap in background
-      bootstrapDatabase(realPrisma).catch(() => {})
-
-      prismaInstance = new Proxy(realPrisma, {
-         get(target, prop: string) {
-            const original = (target as any)[prop]
-            if (typeof original === 'object' && original !== null) {
-               return new Proxy(original, {
-                  get(modelTarget, method: string) {
-                     const originalMethod = modelTarget[method]
-                     if (typeof originalMethod === 'function') {
-                        return async (...args: any[]) => {
-                           try {
-                              const result = await originalMethod.apply(modelTarget, args)
-                              // If write operation succeeded, also sync to memory/disk store
-                              if (['create', 'update', 'upsert', 'delete'].includes(method)) {
-                                 try {
-                                    const mockHandler = createModelHandler(prop.toLowerCase()) as any
-                                    if (typeof mockHandler[method] === 'function') {
-                                       await mockHandler[method](...args)
-                                    }
-                                 } catch {}
-                              }
-                              return result
-                           } catch (err: any) {
-                              console.warn(`[Prisma DB] Operation ${prop}.${method} failed, using fallback:`, err?.message || err)
-                              const mockHandler = createModelHandler(prop.toLowerCase()) as any
-                              if (typeof mockHandler[method] === 'function') {
-                                 return await mockHandler[method](...args)
-                              }
-                              return null
-                           }
-                        }
-                     }
-                     return originalMethod
-                  },
-               })
-            }
-            return original
-         },
-      })
-   } else {
-      prismaInstance = mockProxy
+if (dbUrl && dbUrl.startsWith('postgres') && !isUnreachableInternal) {
+   const { PrismaClient } = require('@prisma/client')
+   if (!global.__storefrontPrismaClient) {
+      global.__storefrontPrismaClient = new PrismaClient()
    }
-} catch (initErr) {
-   console.warn('[Prisma] Initialization failed, using mock proxy:', initErr)
+   prismaInstance = global.__storefrontPrismaClient
+   databaseConfigured = true
+
+   // Non-destructive initial catalog/reference seed on startup
+   bootstrapDatabase(prismaInstance).catch(() => {})
+} else {
+   // Preview/build fallback ONLY when PostgreSQL DATABASE_URL is not configured.
+   // Transactional endpoints check isDatabaseConfigured() and require real PostgreSQL.
    prismaInstance = mockProxy
+   databaseConfigured = false
+}
+
+export function isDatabaseConfigured(): boolean {
+   return databaseConfigured
 }
 
 export const prisma = prismaInstance
 export default prismaInstance
+
