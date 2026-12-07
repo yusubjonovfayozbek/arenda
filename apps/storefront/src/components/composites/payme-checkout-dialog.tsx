@@ -24,13 +24,19 @@ import Link from 'next/link'
 import { formatPrice } from '@/lib/currency'
 import type { PaymentMethodType, PaymentStatusType, RentalRecord } from '@/types/rental'
 
+interface ProviderAvailabilityItem {
+   configured: boolean
+   live: boolean
+   mode: string
+}
+
 interface ProviderAvailabilityResponse {
    databaseConfigured: boolean
    providers: {
-      payme: { configured: boolean; mode: string }
-      click: { configured: boolean; mode: string }
-      uzum: { configured: boolean; mode: string }
-      cash: { configured: boolean; mode: string }
+      payme: ProviderAvailabilityItem
+      click: ProviderAvailabilityItem
+      uzum: ProviderAvailabilityItem
+      cash: ProviderAvailabilityItem
    }
 }
 
@@ -38,6 +44,12 @@ interface CheckoutLinkItem {
    rental: RentalRecord
    checkoutUrl: string
    amountUzs: number
+}
+
+interface DemoRentalItem {
+   rental: RentalRecord
+   amountUzs: number
+   transactionId?: string | null
 }
 
 interface PaymeCheckoutDialogProps {
@@ -82,7 +94,9 @@ export function PaymeCheckoutDialog({
    onCreateRentals,
 }: PaymeCheckoutDialogProps) {
    const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>(initialMethod)
-   const [step, setStep] = useState<'SELECT' | 'EXTERNAL_CHECKOUT' | 'CASH_RESERVED' | 'PAID_CONFIRMED'>('SELECT')
+   const [step, setStep] = useState<
+      'SELECT' | 'DEMO_CHECKOUT' | 'EXTERNAL_CHECKOUT' | 'CASH_RESERVED' | 'PAID_CONFIRMED'
+   >('SELECT')
 
    const [providersInfo, setProvidersInfo] = useState<ProviderAvailabilityResponse | null>(null)
    const [loadingProviders, setLoadingProviders] = useState(false)
@@ -92,6 +106,8 @@ export function PaymeCheckoutDialog({
    const [errorMessage, setErrorMessage] = useState<string | null>(null)
    const [createdRentals, setCreatedRentals] = useState<RentalRecord[]>([])
    const [checkoutLinks, setCheckoutLinks] = useState<CheckoutLinkItem[]>([])
+   const [demoRentals, setDemoRentals] = useState<DemoRentalItem[]>([])
+   const [isDemoMode, setIsDemoMode] = useState(false)
    const [copiedId, setCopiedId] = useState<string | null>(null)
 
    useEffect(() => {
@@ -101,6 +117,8 @@ export function PaymeCheckoutDialog({
       setErrorMessage(null)
       setCreatedRentals([])
       setCheckoutLinks([])
+      setDemoRentals([])
+      setIsDemoMode(false)
       setCopiedId(null)
 
       let active = true
@@ -129,10 +147,10 @@ export function PaymeCheckoutDialog({
 
    const formattedAmount = formatPrice(amountUsd)
    const dbReady = providersInfo ? providersInfo.databaseConfigured : true
-   const isProviderConfigured = (method: PaymentMethodType) => {
+   const isProviderLive = (method: PaymentMethodType) => {
       if (method === 'cash') return true
       if (!providersInfo) return false
-      return Boolean(providersInfo.providers?.[method]?.configured)
+      return Boolean(providersInfo.providers?.[method]?.live)
    }
 
    async function handleProceed() {
@@ -148,13 +166,6 @@ export function PaymeCheckoutDialog({
          return
       }
 
-      if (paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod)) {
-         setErrorMessage(
-            `${PROVIDER_LABELS[paymentMethod]} merchant sozlamalari kiritilmagan. Iltimos, "Naqd pul" usulini tanlang yoki server sozlamalarida provayder kalitlarini kiriting.`
-         )
-         return
-      }
-
       try {
          setLoading(true)
          setErrorMessage(null)
@@ -166,12 +177,15 @@ export function PaymeCheckoutDialog({
          setCreatedRentals(rentals)
 
          if (paymentMethod === 'cash') {
+            setIsDemoMode(false)
             setStep('CASH_RESERVED')
             toast.success('Buyurtma naqd to‘lov uchun band qilindi!')
             return
          }
 
          const links: CheckoutLinkItem[] = []
+         const demos: DemoRentalItem[] = []
+
          for (const rental of rentals) {
             const payRes = await fetch(`/api/payments/${paymentMethod}`, {
                method: 'POST',
@@ -179,22 +193,90 @@ export function PaymeCheckoutDialog({
                body: JSON.stringify({ rentalId: rental.id }),
             })
             const payData = await payRes.json().catch(() => ({}))
-            if (!payRes.ok || !payData.checkoutUrl) {
+            if (!payRes.ok) {
                throw new Error(
-                  payData.error || `${PROVIDER_LABELS[paymentMethod]} to‘lov havolasini yaratib bo‘lmadi.`
+                  payData.error || `${PROVIDER_LABELS[paymentMethod]} to‘lovini boshlab bo‘lmadi.`
                )
             }
-            links.push({
-               rental,
-               checkoutUrl: payData.checkoutUrl,
-               amountUzs: Number(payData.amountUzs || rental.paidAmountUzs || 0),
-            })
+
+            if (payData.mode === 'live' && payData.checkoutUrl) {
+               links.push({
+                  rental,
+                  checkoutUrl: payData.checkoutUrl,
+                  amountUzs: Number(payData.amountUzs || rental.paidAmountUzs || 0),
+               })
+            } else if (payData.mode === 'demo') {
+               demos.push({
+                  rental,
+                  amountUzs: Number(payData.amountUzs || rental.paidAmountUzs || 0),
+                  transactionId: payData.transactionId || rental.transactionId,
+               })
+            } else {
+               throw new Error(
+                  `${PROVIDER_LABELS[paymentMethod]} to‘lov javobi noto‘g‘ri formatda qaytdi.`
+               )
+            }
          }
 
-         setCheckoutLinks(links)
-         setStep('EXTERNAL_CHECKOUT')
+         if (links.length > 0 && demos.length === 0) {
+            setCheckoutLinks(links)
+            setDemoRentals([])
+            setIsDemoMode(false)
+            setStep('EXTERNAL_CHECKOUT')
+         } else {
+            setDemoRentals(demos)
+            setCheckoutLinks([])
+            setIsDemoMode(true)
+            setStep('DEMO_CHECKOUT')
+         }
       } catch (err: any) {
          setErrorMessage(err?.message || 'Buyurtmani rasmiylashtirishda xatolik yuz berdi.')
+      } finally {
+         setLoading(false)
+      }
+   }
+
+   async function handleConfirmDemoPayment() {
+      if (paymentMethod === 'cash' || demoRentals.length === 0) return
+
+      try {
+         setLoading(true)
+         setErrorMessage(null)
+
+         const paidIds = new Set<string>()
+         for (const item of demoRentals) {
+            const res = await fetch(`/api/payments/${paymentMethod}`, {
+               method: 'POST',
+               headers: { 'Content-Type': 'application/json' },
+               body: JSON.stringify({
+                  rentalId: item.rental.id,
+                  action: 'confirm_demo_payment',
+               }),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+               throw new Error(
+                  data.error || `${PROVIDER_LABELS[paymentMethod]} demo to‘lovini tasdiqlab bo‘lmadi.`
+               )
+            }
+            paidIds.add(item.rental.id)
+         }
+
+         setCreatedRentals((prev) =>
+            prev.map((r) => (paidIds.has(r.id) ? { ...r, paymentStatus: 'PAID' } : r))
+         )
+         setDemoRentals((prev) =>
+            prev.map((item) =>
+               paidIds.has(item.rental.id)
+                  ? { ...item, rental: { ...item.rental, paymentStatus: 'PAID' } }
+                  : item
+            )
+         )
+         setIsDemoMode(true)
+         toast.success(`${PROVIDER_LABELS[paymentMethod]} demo to‘lovi tasdiqlandi!`)
+         setStep('PAID_CONFIRMED')
+      } catch (err: any) {
+         setErrorMessage(err?.message || 'Demo to‘lovni tasdiqlashda xatolik yuz berdi.')
       } finally {
          setLoading(false)
       }
@@ -374,11 +456,13 @@ export function PaymeCheckoutDialog({
                               <div className="flex items-center justify-between">
                                  <span className="font-extrabold text-xs text-[#00CCCC]">payme</span>
                                  <Badge variant="outline" className="text-[9px]">
-                                    {isProviderConfigured('payme') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                    {isProviderLive('payme') ? 'Onlayn' : 'Demo rejim'}
                                  </Badge>
                               </div>
                               <p className="text-[11px] text-muted-foreground">
-                                 Rasmiy Payme Checkout sahifasi
+                                 {isProviderLive('payme')
+                                    ? 'Rasmiy Payme Checkout sahifasi'
+                                    : 'Tezkor demo to‘lov tasdig‘i'}
                               </p>
                            </button>
 
@@ -398,11 +482,13 @@ export function PaymeCheckoutDialog({
                               <div className="flex items-center justify-between">
                                  <span className="font-extrabold text-xs text-blue-600">CLICK</span>
                                  <Badge variant="outline" className="text-[9px]">
-                                    {isProviderConfigured('click') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                    {isProviderLive('click') ? 'Onlayn' : 'Demo rejim'}
                                  </Badge>
                               </div>
                               <p className="text-[11px] text-muted-foreground">
-                                 Click Up orqali to‘lov
+                                 {isProviderLive('click')
+                                    ? 'Click Up orqali to‘lov'
+                                    : 'Tezkor demo to‘lov tasdig‘i'}
                               </p>
                            </button>
 
@@ -422,23 +508,25 @@ export function PaymeCheckoutDialog({
                               <div className="flex items-center justify-between">
                                  <span className="font-extrabold text-xs text-[#7000FF]">Uzum Bank</span>
                                  <Badge variant="outline" className="text-[9px]">
-                                    {isProviderConfigured('uzum') ? 'Onlayn' : 'Kalit kiritilmagan'}
+                                    {isProviderLive('uzum') ? 'Onlayn' : 'Demo rejim'}
                                  </Badge>
                               </div>
                               <p className="text-[11px] text-muted-foreground">
-                                 Uzum Bank ilovasi orqali
+                                 {isProviderLive('uzum')
+                                    ? 'Uzum Bank ilovasi orqali'
+                                    : 'Tezkor demo to‘lov tasdig‘i'}
                               </p>
                            </button>
                         </div>
                      </div>
 
-                     {paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod) && !loadingProviders && (
+                     {paymentMethod !== 'cash' && !isProviderLive(paymentMethod) && !loadingProviders && (
                         <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                            <p className="font-semibold">
-                              {PROVIDER_LABELS[paymentMethod]} sozlanmagan
+                              {PROVIDER_LABELS[paymentMethod]} hozir Demo rejimda
                            </p>
                            <p className="text-[11px] opacity-90">
-                              Onlayn to‘lovni yoqish uchun server muhitida merchant kalitlarini kiriting yoki hozircha <strong>Naqd pul</strong> usulidan foydalaning.
+                              Jonli merchant kalitlari kiritilmagani uchun to‘lov sinov (demo) rejimida amalga oshiriladi. Real karta raqami yoki SMS kod talab qilinmaydi.
                            </p>
                         </div>
                      )}
@@ -446,18 +534,17 @@ export function PaymeCheckoutDialog({
                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground pt-1">
                         <Lock className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                         <span>
-                           Sanalar PostgreSQL bazasida tranzaksiya bilan band qilinadi. Onlayn to‘lov holati faqat provayder webhook tasdig‘idan so‘ng yangilanadi.
+                           Sanalar PostgreSQL bazasida tranzaksiya bilan band qilinadi.{' '}
+                           {paymentMethod !== 'cash' && !isProviderLive(paymentMethod)
+                              ? 'Demo to‘lov server orqali buyurtmani tasdiqlaydi.'
+                              : 'Onlayn to‘lov holati provayder webhook tasdig‘idan so‘ng yangilanadi.'}
                         </span>
                      </div>
 
                      <Button
                         type="button"
                         onClick={handleProceed}
-                        disabled={
-                           loading ||
-                           !dbReady ||
-                           (paymentMethod !== 'cash' && !isProviderConfigured(paymentMethod))
-                        }
+                        disabled={loading || !dbReady}
                         className="w-full h-11 text-xs font-bold gap-2 cursor-pointer"
                      >
                         {loading ? (
@@ -470,14 +557,101 @@ export function PaymeCheckoutDialog({
                               <Banknote className="h-4 w-4" />
                               Naqd pul bilan band qilish ({formattedAmount})
                            </>
-                        ) : (
+                        ) : isProviderLive(paymentMethod) ? (
                            <>
                               <ExternalLink className="h-4 w-4" />
                               {PROVIDER_LABELS[paymentMethod]} to‘lov havolasini yaratish ({formattedAmount})
                            </>
+                        ) : (
+                           <>
+                              <ShieldCheck className="h-4 w-4" />
+                              {PROVIDER_LABELS[paymentMethod]} (Demo) orqali to‘lash ({formattedAmount})
+                           </>
                         )}
                      </Button>
                   </>
+               ) : step === 'DEMO_CHECKOUT' ? (
+                  <div className="space-y-4 py-1 animate-in fade-in">
+                     {errorMessage && (
+                        <div className="flex items-start gap-2 p-2.5 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-600 text-xs">
+                           <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                           <span>{errorMessage}</span>
+                        </div>
+                     )}
+
+                     <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                           <span className="font-bold flex items-center gap-1.5">
+                              <ShieldCheck className="h-4 w-4" />
+                              [DEMO TO‘LOV] {PROVIDER_LABELS[paymentMethod]}
+                           </span>
+                           <Badge
+                              variant="outline"
+                              className="text-[10px] border-amber-500/50 text-amber-800 dark:text-amber-200 font-bold"
+                           >
+                              DEMO REJIM
+                           </Badge>
+                        </div>
+                        <p className="text-[11px] opacity-90">
+                           Jonli merchant kalitlari kiritilmagani uchun bu buyurtmani sinov rejimida bir bosishda tasdiqlashingiz mumkin. Real karta yoki OTP kiritish talab etilmaydi.
+                        </p>
+                     </div>
+
+                     <div className="space-y-2.5">
+                        {demoRentals.map(({ rental, amountUzs, transactionId }) => (
+                           <div
+                              key={rental.id}
+                              className="rounded-xl border p-3.5 space-y-1.5 bg-muted/20"
+                           >
+                              <div className="flex items-start justify-between gap-2 text-xs">
+                                 <div className="min-w-0">
+                                    <p className="font-bold truncate">{rental.productTitle}</p>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                       #{rental.id} • {amountUzs.toLocaleString('uz-UZ')} so‘m
+                                    </p>
+                                    {transactionId && (
+                                       <p className="font-mono text-[10px] text-muted-foreground">
+                                          Tranzaksiya: {transactionId}
+                                       </p>
+                                    )}
+                                 </div>
+                                 <Badge variant="outline" className="text-[10px] shrink-0">
+                                    {PAYMENT_STATUS_LABELS[rental.paymentStatus] || rental.paymentStatus}
+                                 </Badge>
+                              </div>
+                           </div>
+                        ))}
+                     </div>
+
+                     <Button
+                        type="button"
+                        onClick={handleConfirmDemoPayment}
+                        disabled={loading}
+                        className="w-full h-11 text-xs font-bold gap-2 cursor-pointer"
+                     >
+                        {loading ? (
+                           <>
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                              Demo to‘lov tasdiqlanmoqda...
+                           </>
+                        ) : (
+                           <>
+                              <CheckCircle2 className="h-4 w-4" />
+                              Demo to‘lovni tasdiqlash ({formattedAmount})
+                           </>
+                        )}
+                     </Button>
+
+                     <Link href="/my-rentals" onClick={onClose} className="block">
+                        <Button
+                           variant="outline"
+                           className="w-full text-xs font-semibold h-10 gap-1.5 cursor-pointer"
+                        >
+                           Keyinroq to‘lash • Mening arendalarim
+                           <ArrowRight className="h-4 w-4" />
+                        </Button>
+                     </Link>
+                  </div>
                ) : step === 'CASH_RESERVED' ? (
                   <div className="space-y-4 py-2 text-center animate-in zoom-in-95">
                      <div className="h-14 w-14 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-400 mx-auto flex items-center justify-center">
@@ -601,10 +775,14 @@ export function PaymeCheckoutDialog({
                      </div>
                      <div>
                         <h4 className="text-xl font-bold text-foreground">
-                           To‘lov muvaffaqiyatli tasdiqlandi!
+                           {isDemoMode
+                              ? 'Demo to‘lov muvaffaqiyatli tasdiqlandi!'
+                              : 'To‘lov muvaffaqiyatli tasdiqlandi!'}
                         </h4>
                         <p className="text-xs text-muted-foreground mt-1">
-                           {PROVIDER_LABELS[paymentMethod]} webhook tasdig‘i qabul qilindi va buyurtma faol holatga o‘tkazildi.
+                           {isDemoMode
+                              ? `${PROVIDER_LABELS[paymentMethod]} demo rejimida to‘lov tasdiqlandi va buyurtma faol holatga o‘tkazildi.`
+                              : `${PROVIDER_LABELS[paymentMethod]} webhook tasdig‘i qabul qilindi va buyurtma faol holatga o‘tkazildi.`}
                         </p>
                      </div>
                      <Link href="/my-rentals" onClick={onClose} className="block pt-2">

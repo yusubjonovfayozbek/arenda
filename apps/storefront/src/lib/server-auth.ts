@@ -6,6 +6,11 @@ import {
    isUserSuperAdmin,
    type UserRecord,
 } from '@/lib/users-store'
+import {
+   getSellerByUser,
+   isApprovedSeller,
+   type SellerProfileRecord,
+} from '@/lib/seller-store'
 
 export function extractTokenFromRequest(req: NextRequest): string | null {
    const cookieToken = req.cookies.get('token')?.value
@@ -85,6 +90,55 @@ export async function requireAuth(
       }
    }
    return { user, errorResponse: null }
+}
+
+export async function requireSeller(
+   req: NextRequest
+): Promise<
+   | { user: UserRecord; sellerProfile: SellerProfileRecord | null; isAdmin: boolean; errorResponse: null }
+   | { user: null; sellerProfile: null; isAdmin: false; errorResponse: NextResponse }
+> {
+   const originError = req.method !== 'GET' && req.method !== 'HEAD' ? verifyOriginForMutation(req) : null
+   if (originError) {
+      return { user: null, sellerProfile: null, isAdmin: false, errorResponse: originError }
+   }
+
+   const user = await getAuthenticatedUser(req)
+   if (!user) {
+      return {
+         user: null,
+         sellerProfile: null,
+         isAdmin: false,
+         errorResponse: NextResponse.json(
+            { status: 'error', error: 'Tizimga kirish talab qilinadi.' },
+            { status: 401 }
+         ),
+      }
+   }
+
+   const isAdmin = isUserAdmin(user) || isUserSuperAdmin(user)
+   const sellerProfile = getSellerByUser(user)
+   const approved = isApprovedSeller(user)
+
+   if (!isAdmin && !approved) {
+      return {
+         user: null,
+         sellerProfile: null,
+         isAdmin: false,
+         errorResponse: NextResponse.json(
+            {
+               status: 'error',
+               error:
+                  sellerProfile?.status === 'PENDING'
+                     ? 'Arendachi arizangiz admin tomonidan ko‘rib chiqilmoqda.'
+                     : 'Ushbu bo‘lim faqat tasdiqlangan ijarachilar uchun.',
+            },
+            { status: 403 }
+         ),
+      }
+   }
+
+   return { user, sellerProfile, isAdmin, errorResponse: null }
 }
 
 export async function requireAdmin(

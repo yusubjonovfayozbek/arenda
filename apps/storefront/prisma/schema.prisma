@@ -39,6 +39,7 @@ model User {
   productReviews ProductReview[]
   errors         Error[]
   files          File[]
+  sellerProfile  SellerProfile?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -64,15 +65,70 @@ model CartItem {
 }
 
 model Owner {
-  id     String  @id @default(cuid())
-  email  String  @unique
-  phone  String? @unique
-  name   String?
-  avatar String?
-  OTP    String?
+  id              String    @id @default(cuid())
+  userId          String?   @unique
+  email           String    @unique
+  phone           String?   @unique
+  name            String?
+  shopName        String?
+  avatar          String?
+  region          String?
+  address         String?
+  bio             String?
+  categoryFocus   String?
+  documentId      String?
+  status          String    @default("APPROVED")
+  rejectionReason String?
+  commissionRate  Float     @default(10)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+  OTP             String?
+
+  products Product[]
+  reviews  OwnerReview[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+model OwnerReview {
+  id      String @id @default(cuid())
+  rating  Int
+  text    String
+
+  owner   Owner  @relation(fields: [ownerId], references: [id])
+  ownerId String
+  userId  String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([userId])
+}
+
+model SellerProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName        String?
+  shopName        String
+  phone           String
+  region          String
+  address         String?
+  categoryFocus   String?
+  bio             String?
+  status          String    @default("PENDING")
+  rejectionReason String?
+  commissionRate  Float     @default(10)
+  reviewedBy      String?
+  reviewedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([region])
 }
 
 model Author {
@@ -99,17 +155,22 @@ model Brand {
 }
 
 model Product {
-  id          String   @id @default(cuid())
-  title       String
-  description String?
-  images      String[]
-  keywords    String[]
-  metadata    Json?
+  id               String   @id @default(cuid())
+  title            String
+  description      String?
+  images           String[]
+  keywords         String[]
+  metadata         Json?
 
-  price    Float @default(100)
-  discount Float @default(0)
-  deposit  Float @default(0)
-  stock    Int   @default(0)
+  price            Float    @default(100)
+  weeklyPrice      Float?
+  monthlyPrice     Float?
+  discount         Float    @default(0)
+  deposit          Float    @default(0)
+  stock            Int      @default(0)
+  region           String?
+  rentalMode       String   @default("both")
+  moderationStatus String   @default("APPROVED")
 
   isPhysical  Boolean @default(true)
   isAvailable Boolean @default(false)
@@ -120,8 +181,10 @@ model Product {
   wishlists      User[]          @relation("Wishlist")
   productReviews ProductReview[]
 
-  brand   Brand  @relation(fields: [brandId], references: [id])
+  brand   Brand   @relation(fields: [brandId], references: [id])
   brandId String
+  owner   Owner?  @relation(fields: [ownerId], references: [id])
+  ownerId String?
 
   categories Category[]
 
@@ -129,6 +192,7 @@ model Product {
   updatedAt DateTime @updatedAt
 
   @@index([brandId])
+  @@index([ownerId])
 }
 
 model Category {
@@ -383,6 +447,7 @@ model Banner {
 model Rental {
   id                String    @id @default(cuid())
   userId            String?
+  ownerId           String?
   productId         String
   productTitle      String
   productImage      String
@@ -392,9 +457,15 @@ model Rental {
   startDate         String
   endDate           String
   days              Int       @default(1)
+  billingPeriod     String    @default("daily")
+  months            Int       @default(1)
   dailyPrice        Float     @default(0)
   deposit           Float     @default(0)
   totalAmount       Float     @default(0)
+  commissionRate    Float     @default(10)
+  commissionAmount  Float     @default(0)
+  sellerPayout      Float     @default(0)
+  lateFee           Float     @default(0)
   status            String    @default("PENDING")
   isDepositRefunded Boolean   @default(false)
   depositRefundedAt DateTime?
@@ -425,9 +496,34 @@ model Rental {
   updatedAt         DateTime  @updatedAt
 
   @@index([userId])
+  @@index([ownerId])
   @@index([customerEmail])
   @@index([customerPhone])
   @@index([productId, startDate, endDate])
   @@index([paymentStatus])
+}
+
+model PlatformSettings {
+  id                    String   @id @default("default")
+  defaultCommissionRate Float    @default(10)
+  autoApproveProducts   Boolean  @default(true)
+  updatedAt             DateTime @updatedAt
+}
+
+model Dispute {
+  id          String   @id @default(cuid())
+  rentalId    String
+  userId      String
+  ownerId     String?
+  reason      String
+  description String
+  status      String   @default("OPEN")
+  resolution  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([rentalId])
+  @@index([userId])
+  @@index([ownerId])
 }
 

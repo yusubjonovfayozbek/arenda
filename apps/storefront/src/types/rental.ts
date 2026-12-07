@@ -9,6 +9,8 @@ export type PaymentStatusType =
    | 'CANCELLED'
    | 'REFUNDED'
 
+export type BillingPeriodType = 'daily' | 'monthly'
+
 export type RentalStatusType = 'PENDING' | 'ACTIVE' | 'RETURNED' | 'CANCELLED'
 
 export interface RentalAgreementDetails {
@@ -29,6 +31,8 @@ export interface RentalRecord {
    startDate: string // YYYY-MM-DD
    endDate: string // YYYY-MM-DD
    days: number
+   billingPeriod?: BillingPeriodType
+   months?: number | null
    dailyPrice: number
    deposit: number
    totalAmount: number
@@ -59,4 +63,10 @@ export interface RentalRecord {
    paidAmountUzs?: number | null
    paymeReceiptUrl?: string | null
    expiresAt?: string | null
+
+   ownerId?: string | null
+   commissionRate?: number | null
+   commissionAmount?: number | null
+   sellerPayout?: number | null
+   lateFee?: number | null
 }

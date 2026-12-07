@@ -111,6 +111,7 @@ export async function PATCH(
          returnPhotos,
          returnNotes,
          depositRefundAmount,
+         lateFee,
          paymentStatus,
       } = body
 
@@ -122,7 +123,8 @@ export async function PATCH(
          handoverNotes !== undefined ||
          returnPhotos !== undefined ||
          returnNotes !== undefined ||
-         depositRefundAmount !== undefined
+         depositRefundAmount !== undefined ||
+         lateFee !== undefined
 
       if (isAdminOnlyMutation && !isAdmin) {
          return NextResponse.json(
@@ -161,6 +163,13 @@ export async function PATCH(
             return NextResponse.json({ error: 'Noto‘g‘ri zalog qaytarish summasi.' }, { status: 400 })
          }
          data.depositRefundAmount = parsedAmount
+      }
+      if (isAdmin && lateFee !== undefined) {
+         const parsedLateFee = Number(lateFee)
+         if (!Number.isFinite(parsedLateFee) || parsedLateFee < 0) {
+            return NextResponse.json({ error: 'Noto‘g‘ri kechikish jarimasi summasi.' }, { status: 400 })
+         }
+         data.lateFee = parsedLateFee
       }
       if (isAdmin && paymentStatus) {
          data.paymentStatus = paymentStatus

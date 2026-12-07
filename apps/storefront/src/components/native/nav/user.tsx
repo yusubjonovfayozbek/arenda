@@ -18,12 +18,13 @@ import {
    UserIcon,
    ShieldCheck,
    ShoppingBasketIcon,
-   ChevronDown,
+   Store,
 } from 'lucide-react'
 import Link from 'next/link'
 
 export function UserNav() {
-   const { userName, userEmail, userImage, isAdmin, isSuperAdmin } = useAuthenticated()
+   const { userName, userEmail, userImage, isAdmin, isSuperAdmin, isSeller, sellerStatus } =
+      useAuthenticated()
 
    async function onLogout() {
       try {
@@ -113,6 +114,19 @@ export function UserNav() {
                   <DropdownMenuItem className="flex gap-2.5 py-2 cursor-pointer">
                      <UserIcon className="h-4 w-4" />
                      Profil ma’lumotlari
+                  </DropdownMenuItem>
+               </Link>
+               <Link href={isSeller ? '/seller' : '/become-seller'}>
+                  <DropdownMenuItem className="flex items-center justify-between gap-2 py-2 cursor-pointer font-medium">
+                     <span className="flex items-center gap-2.5">
+                        <Store className="h-4 w-4 text-[#E3B04B]" />
+                        {isSeller ? 'Ijarachi kabineti' : 'Arendachi bo‘lish'}
+                     </span>
+                     {!isSeller && sellerStatus === 'PENDING' && (
+                        <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                           Kutilmoqda
+                        </span>
+                     )}
                   </DropdownMenuItem>
                </Link>
             </DropdownMenuGroup>

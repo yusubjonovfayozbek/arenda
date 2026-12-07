@@ -6,13 +6,15 @@ import { Loader } from '@/components/ui/loader'
 import { Button } from '@/components/ui/button'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { UserForm } from './components/user-form'
-import { UserCheck, ShieldAlert, LogIn, Clock, ShoppingBag } from 'lucide-react'
+import { BecomeSellerSection } from './components/become-seller-section'
+import { UserCheck, ShieldAlert, LogIn, Clock, ShoppingBag, Store } from 'lucide-react'
 import Link from 'next/link'
 
 export default function UserProfileEditPage() {
-   const { authenticated, isLoadingAuth } = useAuthenticated()
+   const { authenticated, isLoadingAuth, isSeller, userName, userPhone } = useAuthenticated()
    const [user, setUser] = useState<any>(null)
    const [loading, setLoading] = useState(true)
+   const [sellerModalOpen, setSellerModalOpen] = useState(false)
 
    useEffect(() => {
       if (isLoadingAuth) return
@@ -48,12 +50,34 @@ export default function UserProfileEditPage() {
                   Profil ma’lumotlari
                </h1>
                <p className="text-xs text-muted-foreground mt-1">
-                  Profilingiz rasmi, ismi, telefon raqami va bio tavsifini o‘zgartiring.
+                  Profilingiz rasmi, ismi, telefon raqami va ijarachi maqomingizni boshqaring.
                </p>
             </div>
 
             {/* Quick Links */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+               {authenticated && !isSeller && (
+                  <Button
+                     type="button"
+                     size="sm"
+                     onClick={() => setSellerModalOpen(true)}
+                     className="bg-[#E3B04B] text-[#1A1A18] hover:bg-[#d4a03a] font-bold text-xs flex items-center gap-1.5 h-8 cursor-pointer"
+                  >
+                     <Store className="h-3.5 w-3.5" />
+                     Ijarachi bo‘lish
+                  </Button>
+               )}
+               {authenticated && isSeller && (
+                  <Link href="/seller">
+                     <Button
+                        size="sm"
+                        className="bg-[#E3B04B] text-[#1A1A18] hover:bg-[#d4a03a] font-bold text-xs flex items-center gap-1.5 h-8"
+                     >
+                        <Store className="h-3.5 w-3.5" />
+                        Ijarachi kabineti
+                     </Button>
+                  </Link>
+               )}
                <Link href="/my-rentals">
                   <Button variant="outline" size="sm" className="text-xs flex items-center gap-1.5 h-8">
                      <Clock className="h-3.5 w-3.5 text-primary" />
@@ -99,19 +123,29 @@ export default function UserProfileEditPage() {
                </CardContent>
             </Card>
          ) : (
-            <Card className="border shadow-xs bg-card">
-               <CardHeader className="pb-4 border-b">
-                  <CardTitle className="text-base font-bold">
-                     Shaxsiy ma’lumotlarni tahrirlash
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                     O‘zgartirilgan ma’lumotlar buyurtmalar va hisobingizda avtomatik aks etadi.
-                  </CardDescription>
-               </CardHeader>
-               <CardContent className="pt-6">
-                  <UserForm initialData={user} />
-               </CardContent>
-            </Card>
+            <div className="space-y-6">
+               <BecomeSellerSection
+                  userName={user?.name || userName}
+                  userPhone={user?.phone || userPhone}
+                  isSeller={isSeller}
+                  externalOpen={sellerModalOpen}
+                  onExternalOpenChange={setSellerModalOpen}
+               />
+
+               <Card className="border shadow-xs bg-card">
+                  <CardHeader className="pb-4 border-b">
+                     <CardTitle className="text-base font-bold">
+                        Shaxsiy ma’lumotlarni tahrirlash
+                     </CardTitle>
+                     <CardDescription className="text-xs">
+                        O‘zgartirilgan ma’lumotlar buyurtmalar va hisobingizda avtomatik aks etadi.
+                     </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-6">
+                     <UserForm initialData={user} />
+                  </CardContent>
+               </Card>
+            </div>
          )}
       </div>
    )

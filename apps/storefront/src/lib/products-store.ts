@@ -17,16 +17,35 @@ export interface ProductBrand {
    products?: any[]
 }
 
+export interface ProductOwner {
+   id: string
+   userId?: string
+   name: string
+   shopName?: string
+   email?: string
+   phone?: string
+   region?: string
+   bio?: string
+   avatar?: string | null
+}
+
 export interface ProductItem {
    id: string
    title: string
    brandId?: string
    brand?: ProductBrand
+   ownerId?: string
+   owner?: ProductOwner
    categories?: ProductCategory[]
    keywords?: string[]
    price: number
+   weeklyPrice?: number
+   monthlyPrice?: number
    discount: number
    deposit?: number
+   region?: string
+   rentalMode?: 'daily' | 'monthly' | 'both'
+   moderationStatus?: 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED'
    metadata?: {
       deposit?: number
       [key: string]: any
@@ -62,17 +81,46 @@ export const defaultBrands: ProductBrand[] = [
    { id: 'brand_bright', title: 'Bright', description: 'Vibrant protective gear', logo: 'https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png' },
 ]
 
+export const defaultOwners: ProductOwner[] = [
+   {
+      id: 'owner_tashkent_1',
+      name: 'Sardor Tech Rental',
+      email: 'sardor.owner@arenda.uz',
+      region: 'Toshkent, Chilonzor',
+      avatar: null,
+   },
+   {
+      id: 'owner_tashkent_2',
+      name: 'Yunusobod Studio Pro',
+      email: 'studio.owner@arenda.uz',
+      region: 'Toshkent, Yunusobod',
+      avatar: null,
+   },
+   {
+      id: 'owner_samarkand_1',
+      name: 'Samarqand Jihozlar Markazi',
+      email: 'samarkand.owner@arenda.uz',
+      region: 'Samarqand',
+      avatar: null,
+   },
+]
+
 export const initialProducts: ProductItem[] = [
    {
       id: 'prod_1',
       title: 'BKID Pipe',
       brandId: 'brand_bkid',
       brand: defaultBrands[0],
+      ownerId: defaultOwners[0].id,
+      owner: defaultOwners[0],
       categories: [defaultCategories[6]],
       keywords: ['pipe', 'brushed', 'wood'],
       price: 85000,
+      monthlyPrice: 1650000,
       discount: 5000,
       deposit: 45000,
+      region: 'Toshkent, Chilonzor',
+      rentalMode: 'both',
       metadata: { deposit: 45000 },
       stock: 12,
       isPhysical: true,
@@ -89,11 +137,16 @@ export const initialProducts: ProductItem[] = [
       title: 'Bang and Olufsen Speaker',
       brandId: 'brand_bo',
       brand: defaultBrands[1],
+      ownerId: defaultOwners[1].id,
+      owner: defaultOwners[1],
       categories: [defaultCategories[0]],
       keywords: ['speaker', 'audio', 'bluetooth'],
       price: 250000,
+      monthlyPrice: 4400000,
       discount: 30000,
       deposit: 120000,
+      region: 'Toshkent, Yunusobod',
+      rentalMode: 'both',
       metadata: { deposit: 120000 },
       stock: 8,
       isPhysical: true,
@@ -110,11 +163,16 @@ export const initialProducts: ProductItem[] = [
       title: 'Audio Technica Turn-table',
       brandId: 'brand_at',
       brand: defaultBrands[2],
+      ownerId: defaultOwners[1].id,
+      owner: defaultOwners[1],
       categories: [defaultCategories[0]],
       keywords: ['turntable', 'vinyl', 'analog'],
       price: 200000,
+      monthlyPrice: 3600000,
       discount: 20000,
       deposit: 100000,
+      region: 'Toshkent, Mirzo Ulug‘bek',
+      rentalMode: 'both',
       metadata: { deposit: 100000 },
       stock: 5,
       isPhysical: true,
@@ -131,11 +189,16 @@ export const initialProducts: ProductItem[] = [
       title: 'Monocle Sneakers',
       brandId: 'brand_monocle',
       brand: defaultBrands[3],
+      ownerId: defaultOwners[2].id,
+      owner: defaultOwners[2],
       categories: [defaultCategories[1]],
       keywords: ['sneakers', 'shoes', 'footwear'],
       price: 120000,
+      monthlyPrice: 2100000,
       discount: 15000,
       deposit: 60000,
+      region: 'Samarqand',
+      rentalMode: 'daily',
       metadata: { deposit: 60000 },
       stock: 15,
       isPhysical: true,
@@ -152,11 +215,16 @@ export const initialProducts: ProductItem[] = [
       title: 'Zone2 Mens Watch',
       brandId: 'brand_zone2',
       brand: defaultBrands[4],
+      ownerId: defaultOwners[0].id,
+      owner: defaultOwners[0],
       categories: [defaultCategories[6]],
       keywords: ['watch', 'horology', 'minimal'],
       price: 180000,
+      monthlyPrice: 3200000,
       discount: 0,
       deposit: 90000,
+      region: 'Toshkent, Chilonzor',
+      rentalMode: 'both',
       metadata: { deposit: 90000 },
       stock: 10,
       isPhysical: true,
@@ -173,11 +241,16 @@ export const initialProducts: ProductItem[] = [
       title: 'Carl Hauser Scanner',
       brandId: 'brand_ch',
       brand: defaultBrands[5],
+      ownerId: defaultOwners[2].id,
+      owner: defaultOwners[2],
       categories: [defaultCategories[0]],
       keywords: ['scanner', 'desktop', 'minimal'],
       price: 90000,
+      monthlyPrice: 1700000,
       discount: 0,
       deposit: 45000,
+      region: 'Buxoro',
+      rentalMode: 'monthly',
       metadata: { deposit: 45000 },
       stock: 7,
       isPhysical: true,
@@ -197,19 +270,52 @@ function loadProductsFromDisk(): ProductItem[] | null {
    try {
       const parsed = safeReadJson<ProductItem[]>('products.json', [])
       if (Array.isArray(parsed) && parsed.length > 0) {
-         return parsed.map((item: any) => {
+         const regionDefaults = [
+            'Toshkent, Chilonzor',
+            'Toshkent, Yunusobod',
+            'Toshkent, Mirzo Ulug‘bek',
+            'Samarqand',
+            'Buxoro',
+            'Farg‘ona',
+         ]
+         return parsed.map((item: any, idx: number) => {
             const price = Number(item.price) || 150000
             const normPrice = price > 0 && price < 1000 ? Math.round(price * 1000) : Math.round(price)
             const dep = Number(item.deposit) || Math.round(normPrice * 0.5)
             const normDeposit = dep > 0 && dep < 1000 ? Math.round(dep * 1000) : Math.round(dep)
             const disc = Number(item.discount) || 0
             const normDiscount = disc > 0 && disc < 1000 ? Math.round(disc * 1000) : Math.round(disc)
+            const effDaily = Math.max(1000, normPrice - (normDiscount < normPrice ? normDiscount : 0))
+            const rawMonthly = Number(item.monthlyPrice) || 0
+            const normMonthly = rawMonthly > 0
+               ? rawMonthly < 1000 ? Math.round(rawMonthly * 1000) : Math.round(rawMonthly)
+               : Math.round(effDaily * 20)
+
+            let cats = item.categories
+            if (!Array.isArray(cats)) {
+               if (cats?.set && Array.isArray(cats.set)) {
+                  cats = cats.set.map((c: any) => defaultCategories.find((dc) => dc.id === c.id) || defaultCategories[0])
+               } else {
+                  cats = [defaultCategories[0]]
+               }
+            }
+
+            const owner =
+               item.owner ||
+               defaultOwners.find((o) => o.id === item.ownerId) ||
+               defaultOwners[idx % defaultOwners.length]
 
             return {
                ...item,
                price: normPrice,
+               monthlyPrice: normMonthly,
                deposit: normDeposit,
                discount: normDiscount,
+               region: item.region || owner.region || regionDefaults[idx % regionDefaults.length],
+               rentalMode: item.rentalMode || 'both',
+               ownerId: item.ownerId || owner.id,
+               owner,
+               categories: cats,
                metadata: {
                   ...item.metadata,
                   deposit: normDeposit,
@@ -448,9 +554,16 @@ export function getProductById(id: string): ProductItem | undefined {
 export function createProduct(data: {
    title: string
    price: number | string
+   weeklyPrice?: number | string
+   monthlyPrice?: number | string
    discount?: number | string
    deposit?: number | string
    stock?: number | string
+   region?: string
+   rentalMode?: 'daily' | 'monthly' | 'both'
+   moderationStatus?: 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED'
+   ownerId?: string
+   owner?: ProductOwner
    brandId?: string
    categoryIds?: string[] | string
    description?: string
@@ -465,8 +578,21 @@ export function createProduct(data: {
    const cleanTitle = String(data.title || '').trim() || 'Yangi mahsulot'
    const numPrice = Number(data.price) || 150000
    const numDiscount = Number(data.discount) || 0
+   const effDaily = Math.max(1000, numPrice - (numDiscount < numPrice ? numDiscount : 0))
+   const numWeeklyPrice = Number(data.weeklyPrice) > 0 ? Number(data.weeklyPrice) : Math.round(effDaily * 6)
+   const numMonthlyPrice = Number(data.monthlyPrice) > 0 ? Number(data.monthlyPrice) : Math.round(effDaily * 20)
    const numDeposit = Number(data.deposit) || Math.max(20000, Math.round(numPrice * 0.5))
    const numStock = Number(data.stock) || 1
+   const owner = data.owner || defaultOwners.find((o) => o.id === data.ownerId) || defaultOwners[0]
+   const cleanRegion = String(data.region || owner.region || 'Toshkent, Chilonzor').trim()
+   const cleanRentalMode =
+      data.rentalMode === 'daily' || data.rentalMode === 'monthly' || data.rentalMode === 'both'
+         ? data.rentalMode
+         : 'both'
+   const cleanModeration =
+      data.moderationStatus === 'PENDING_REVIEW' || data.moderationStatus === 'REJECTED'
+         ? data.moderationStatus
+         : 'APPROVED'
 
    // Resolve Brand
    let brand = allBrands.find((b) => b.id === data.brandId)
@@ -509,16 +635,23 @@ export function createProduct(data: {
       title: cleanTitle,
       brandId: brand.id,
       brand,
+      ownerId: owner.id,
+      owner,
       categories,
-      keywords: [cleanTitle.toLowerCase(), brand.title.toLowerCase()],
+      keywords: [cleanTitle.toLowerCase(), brand.title.toLowerCase(), cleanRegion.toLowerCase()],
       price: numPrice,
+      weeklyPrice: numWeeklyPrice,
+      monthlyPrice: numMonthlyPrice,
       discount: numDiscount,
       deposit: numDeposit,
+      region: cleanRegion,
+      rentalMode: cleanRentalMode,
+      moderationStatus: cleanModeration,
       metadata: { deposit: numDeposit },
       stock: numStock,
       isPhysical: true,
       isAvailable: data.isAvailable !== false,
-      isFeatured: Boolean(data.isFeatured),
+      isFeatured: Boolean(isFeaturedOrDefault(data.isFeatured)),
       description: String(data.description || '').trim(),
       images: cleanImages,
       orders: [],
@@ -529,6 +662,10 @@ export function createProduct(data: {
    products.unshift(newProduct)
    saveProductsToDisk()
    return newProduct
+}
+
+function isFeaturedOrDefault(val?: boolean) {
+   return Boolean(val)
 }
 
 export function updateProduct(id: string, updates: Partial<ProductItem>): ProductItem | null {
@@ -556,3 +693,11 @@ export function deleteProduct(id: string): boolean {
    }
    return false
 }
+
+export function getProductsByOwnerId(ownerId: string): ProductItem[] {
+   if (!ownerId) return []
+   return getStorefrontProducts().filter(
+      (p) => p.ownerId === ownerId || p.owner?.id === ownerId
+   )
+}
+

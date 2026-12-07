@@ -15,8 +15,16 @@ export type ProductWithIncludes = Prisma.ProductGetPayload<{
    include: {
       brand: true
       categories: true
+      owner: true
    }
-}>
+}> & {
+   averageRating?: number | null
+   reviewCount?: number
+   ownerAverageRating?: number | null
+   ownerReviewCount?: number
+   isCurrentlyOccupied?: boolean
+   activeRentalCount?: number
+}
 
 export type UserWithIncludes = Prisma.UserGetPayload<{
    include: {

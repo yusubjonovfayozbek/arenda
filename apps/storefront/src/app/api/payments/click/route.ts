@@ -22,24 +22,23 @@ export async function POST(req: NextRequest) {
 
       const merchantId = process.env.CLICK_MERCHANT_ID?.trim()
       const serviceId = process.env.CLICK_SERVICE_ID?.trim()
-      if (!merchantId || !serviceId) {
-         return NextResponse.json(
-            {
-               error: 'CLICK sozlamalari (CLICK_MERCHANT_ID, CLICK_SERVICE_ID) kiritilmagan. Server sozlamalarida kiriting yoki "Naqd pul" usulini tanlang.',
-               code: 'PROVIDER_NOT_CONFIGURED',
-               provider: 'click',
-            },
-            { status: 503 }
-         )
-      }
+      const isLiveConfigured = Boolean(merchantId && serviceId)
 
       const body = await req.json().catch(() => ({}))
       const rentalId = typeof body?.rentalId === 'string' ? body.rentalId.trim() : ''
+      const action = typeof body?.action === 'string' ? body.action.trim() : ''
 
       if (!rentalId) {
          return NextResponse.json(
             { error: 'CLICK to‘lovi uchun arenda buyurtma ID si (rentalId) kerak.' },
             { status: 400 }
+         )
+      }
+
+      if (isLiveConfigured && action === 'confirm_demo_payment') {
+         return NextResponse.json(
+            { error: 'Jonli CLICK merchant sozlanganda demo tasdiqlash o‘chirilgan.' },
+            { status: 403 }
          )
       }
 
@@ -71,39 +70,93 @@ export async function POST(req: NextRequest) {
             ? Math.round(rental.paidAmountUzs)
             : toUzsAmount(rental.totalAmount)
 
-      const baseOrigin =
-         process.env.NEXT_PUBLIC_APP_URL?.trim() ||
-         `${req.headers.get('x-forwarded-proto') || 'https'}://${req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000'}`
-      const returnUrl = `${baseOrigin.replace(/\/$/, '')}/my-rentals?rentalId=${encodeURIComponent(rental.id)}`
+      if (isLiveConfigured && merchantId && serviceId) {
+         const baseOrigin =
+            process.env.NEXT_PUBLIC_APP_URL?.trim() ||
+            `${req.headers.get('x-forwarded-proto') || 'https'}://${req.headers.get('x-forwarded-host') || req.headers.get('host') || 'localhost:3000'}`
+         const returnUrl = `${baseOrigin.replace(/\/$/, '')}/my-rentals?rentalId=${encodeURIComponent(rental.id)}`
 
-      const params = new URLSearchParams({
-         service_id: serviceId,
-         merchant_id: merchantId,
-         amount: String(amountUzs),
-         transaction_param: rental.id,
-         return_url: returnUrl,
-      })
+         const params = new URLSearchParams({
+            service_id: serviceId,
+            merchant_id: merchantId,
+            amount: String(amountUzs),
+            transaction_param: rental.id,
+            return_url: returnUrl,
+         })
 
-      const checkoutUrl = `https://my.click.uz/services/pay?${params.toString()}`
+         const checkoutUrl = `https://my.click.uz/services/pay?${params.toString()}`
+
+         await prisma.rental.update({
+            where: { id: rental.id },
+            data: {
+               paymentMethod: 'click',
+               paymentProvider: 'CLICK',
+               paymentStatus: 'AWAITING_PAYMENT',
+               paidAmountUzs: amountUzs,
+               paymeReceiptUrl: checkoutUrl,
+               expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+            },
+         })
+
+         return NextResponse.json({
+            status: 'awaiting_payment',
+            mode: 'live',
+            provider: 'click',
+            paymentStatus: 'AWAITING_PAYMENT',
+            rentalId: rental.id,
+            checkoutUrl,
+            amountUzs,
+         })
+      }
+
+      if (action === 'confirm_demo_payment') {
+         const updated = await prisma.rental.update({
+            where: { id: rental.id },
+            data: {
+               paymentMethod: 'click',
+               paymentProvider: 'CLICK_DEMO',
+               paymentStatus: 'PAID',
+               paidAmountUzs: amountUzs,
+               paidAt: new Date(),
+               expiresAt: null,
+               paymentMetadata: {
+                  demo: true,
+                  provider: 'click',
+                  confirmedByUserId: user.id,
+                  confirmedAt: new Date().toISOString(),
+               },
+            },
+         })
+
+         return NextResponse.json({
+            status: 'paid',
+            mode: 'demo',
+            provider: 'click',
+            paymentStatus: 'PAID',
+            rentalId: updated.id,
+            transactionId: updated.transactionId,
+            amountUzs,
+         })
+      }
 
       await prisma.rental.update({
          where: { id: rental.id },
          data: {
             paymentMethod: 'click',
-            paymentProvider: 'CLICK',
+            paymentProvider: 'CLICK_DEMO',
             paymentStatus: 'AWAITING_PAYMENT',
             paidAmountUzs: amountUzs,
-            paymeReceiptUrl: checkoutUrl,
             expiresAt: new Date(Date.now() + 15 * 60 * 1000),
          },
       })
 
       return NextResponse.json({
-         status: 'awaiting_payment',
+         status: 'demo_ready',
+         mode: 'demo',
          provider: 'click',
          paymentStatus: 'AWAITING_PAYMENT',
          rentalId: rental.id,
-         checkoutUrl,
+         transactionId: rental.transactionId,
          amountUzs,
       })
    } catch (error: any) {
@@ -112,7 +165,7 @@ export async function POST(req: NextRequest) {
       }
       console.error('[Click Checkout Error]', error)
       return NextResponse.json(
-         { error: 'CLICK to‘lov havolasini yaratishda xatolik yuz berdi.' },
+         { error: 'CLICK to‘lovini rasmiylashtirishda xatolik yuz berdi.' },
          { status: 500 }
       )
    }

@@ -7,13 +7,22 @@ export const dynamic = 'force-dynamic'
 export async function GET(req: Request) {
    try {
       const products = await prisma.product.findMany({
+         where: {
+            isAvailable: true,
+         },
          include: {
             brand: true,
             categories: true,
          },
       })
 
-      return NextResponse.json(products)
+      const visible = Array.isArray(products)
+         ? products.filter(
+              (p: any) => p.moderationStatus !== 'PENDING_REVIEW' && p.moderationStatus !== 'REJECTED'
+           )
+         : []
+
+      return NextResponse.json(visible)
    } catch (error) {
       console.error('[PRODUCT_GET]', error)
       return new NextResponse('Internal error', { status: 500 })

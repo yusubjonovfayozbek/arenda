@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import Config from '@/config/site'
 import { cn } from '@/lib/utils'
-import { Menu, ShoppingBag, Layers, Clock, ShieldCheck, Heart, UserIcon, LogIn, Crown, Newspaper } from 'lucide-react'
+import { Menu, ShoppingBag, Layers, Clock, ShieldCheck, Heart, UserIcon, LogIn, Crown, Newspaper, Store } from 'lucide-react'
 import Link, { LinkProps } from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -13,7 +13,7 @@ import { useAuthenticated } from '@/hooks/useAuthentication'
 
 export function MobileNav() {
    const [open, setOpen] = useState(false)
-   const { authenticated, userName, userEmail, isAdmin, isSuperAdmin } = useAuthenticated()
+   const { authenticated, userName, userEmail, isAdmin, isSuperAdmin, isSeller } = useAuthenticated()
 
    return (
       <Sheet open={open} onOpenChange={setOpen}>
@@ -78,6 +78,16 @@ export function MobileNav() {
                      <Newspaper className="h-4 w-4" />
                      Yangiliklar & Blog
                   </MobileLink>
+                  {authenticated && (
+                     <MobileLink
+                        href={isSeller ? '/seller' : '/become-seller'}
+                        onOpenChange={setOpen}
+                        className="flex items-center gap-2.5 py-2.5 px-3 text-sm font-semibold rounded-xl border border-[#E3B04B]/40 bg-[#E3B04B]/10 text-foreground"
+                     >
+                        <Store className="h-4 w-4 text-[#E3B04B]" />
+                        {isSeller ? 'Ijarachi kabineti' : 'Arendachi bo‘lish'}
+                     </MobileLink>
+                  )}
 
                   {(isAdmin || isSuperAdmin) && (
                      <div className="pt-3 border-t">

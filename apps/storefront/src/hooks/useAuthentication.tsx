@@ -11,6 +11,10 @@ export function useAuthentication() {
 
    const [isAdmin, setIsAdmin] = useState<boolean>(false)
    const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(false)
+   const [isSeller, setIsSeller] = useState<boolean>(false)
+   const [sellerStatus, setSellerStatus] = useState<string>('NONE')
+   const [sellerId, setSellerId] = useState<string | null>(null)
+   const [shopName, setShopName] = useState<string | null>(null)
    const [userRole, setUserRole] = useState<string>('USER')
    const [isLoadingAuth, setIsLoadingAuth] = useState<boolean>(true)
 
@@ -37,12 +41,22 @@ export function useAuthentication() {
             if (data?.authenticated && data.user) {
                const verifiedAdmin = Boolean(data.isAdmin)
                const verifiedSuper = Boolean(data.isSuperAdmin)
+               const verifiedSeller = Boolean(data.isSeller)
+               const resolvedSellerStatus = String(data.sellerStatus || 'NONE')
+               const resolvedSellerId = data.sellerId ? String(data.sellerId) : null
+               const resolvedShopName = data.shopName ? String(data.shopName) : null
                const resolvedName = data.user.name || cachedName || ''
                const resolvedEmail = (data.user.email || cachedEmail || '').toLowerCase().trim()
                const resolvedPhone = data.user.phone || cachedPhone || ''
                const resolvedRole =
                   data.user.role ||
-                  (verifiedSuper ? 'SUPER_ADMIN' : verifiedAdmin ? 'ADMIN' : 'USER')
+                  (verifiedSuper
+                     ? 'SUPER_ADMIN'
+                     : verifiedAdmin
+                       ? 'ADMIN'
+                       : verifiedSeller
+                         ? 'SELLER'
+                         : 'USER')
 
                setAuthenticated(true)
                setUserName(resolvedName)
@@ -51,6 +65,10 @@ export function useAuthentication() {
                setUserImage(cachedImage)
                setIsAdmin(verifiedAdmin)
                setIsSuperAdmin(verifiedSuper)
+               setIsSeller(verifiedSeller)
+               setSellerStatus(resolvedSellerStatus)
+               setSellerId(resolvedSellerId)
+               setShopName(resolvedShopName)
                setUserRole(resolvedRole)
 
                localStorage.setItem('logged_in', 'true')
@@ -68,6 +86,10 @@ export function useAuthentication() {
                setUserImage('')
                setIsAdmin(false)
                setIsSuperAdmin(false)
+               setIsSeller(false)
+               setSellerStatus('NONE')
+               setSellerId(null)
+               setShopName(null)
                setUserRole('USER')
 
                localStorage.removeItem('logged_in')
@@ -80,6 +102,10 @@ export function useAuthentication() {
             setAuthenticated(false)
             setIsAdmin(false)
             setIsSuperAdmin(false)
+            setIsSeller(false)
+            setSellerStatus('NONE')
+            setSellerId(null)
+            setShopName(null)
          } finally {
             if (active) {
                setIsLoadingAuth(false)
@@ -111,6 +137,10 @@ export function useAuthentication() {
       userImage,
       isAdmin,
       isSuperAdmin,
+      isSeller,
+      sellerStatus,
+      sellerId,
+      shopName,
       userRole,
       isLoadingAuth,
    }

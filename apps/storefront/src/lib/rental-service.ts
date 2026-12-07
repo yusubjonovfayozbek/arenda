@@ -1,5 +1,7 @@
 import crypto from 'crypto'
 import prisma, { isDatabaseConfigured } from '@/lib/prisma'
+import { getProductById } from '@/lib/products-store'
+import { calculateCommissionAndPayout, getSellerCommissionRate } from '@/lib/seller-store'
 import type { PaymentMethodType, PaymentStatusType } from '@/types/rental'
 
 export class RentalServiceError extends Error {
@@ -158,9 +160,10 @@ export async function createRentalTransactional(input: CreateRentalInput) {
                stock: number
                images: string[]
                isAvailable: boolean
+               ownerId?: string | null
             }>
          >`
-            SELECT id, title, price, discount, deposit, stock, images, "isAvailable"
+            SELECT id, title, price, discount, deposit, stock, images, "isAvailable", "ownerId"
             FROM "Product"
             WHERE id = ${productId}
             FOR UPDATE
@@ -169,6 +172,14 @@ export async function createRentalTransactional(input: CreateRentalInput) {
          const product = lockedProducts?.[0]
          if (!product) {
             throw new RentalServiceError(404, 'Mahsulot topilmadi.')
+         }
+
+         const catalogProduct = getProductById(productId)
+         if (
+            catalogProduct?.moderationStatus === 'REJECTED' ||
+            catalogProduct?.moderationStatus === 'PENDING_REVIEW'
+         ) {
+            throw new RentalServiceError(400, 'Ushbu mahsulot moderatsiya jarayonida yoki rad etilgan.')
          }
 
          if (!product.isAvailable) {
@@ -221,10 +232,19 @@ export async function createRentalTransactional(input: CreateRentalInput) {
          const totalAmount = days * dailyPrice + deposit
          const paidAmountUzs = toUzsAmount(totalAmount)
 
+         const ownerId = product.ownerId || catalogProduct?.ownerId || null
+         const commissionRate = getSellerCommissionRate(ownerId)
+         const { commissionAmount, sellerPayout } = calculateCommissionAndPayout(
+            totalAmount,
+            deposit,
+            commissionRate
+         )
+
          const created = await tx.rental.create({
             data: {
                userId,
                productId: product.id,
+               ownerId,
                productTitle: product.title,
                productImage: Array.isArray(product.images) ? product.images[0] || '' : '',
                customerName,
@@ -236,6 +256,9 @@ export async function createRentalTransactional(input: CreateRentalInput) {
                dailyPrice,
                deposit,
                totalAmount,
+               commissionRate,
+               commissionAmount,
+               sellerPayout,
                status: 'PENDING',
                isDepositRefunded: false,
                paymentMethod,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { verifyJWT } from '@/lib/jwt'
-import { findUserById, isUserAdmin, isUserSuperAdmin, getAllowedAdminEmails, normalizeEmail } from '@/lib/users-store'
+import { findUserById, isUserAdmin, isUserSuperAdmin } from '@/lib/users-store'
+import { getSellerByUser, isApprovedSeller } from '@/lib/seller-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,30 +35,56 @@ export async function GET(req: NextRequest) {
             authenticated: false,
             isAdmin: false,
             isSuperAdmin: false,
+            isSeller: false,
+            sellerStatus: 'NONE',
+            sellerId: null,
+            shopName: null,
             user: null,
          })
       }
 
       const isAdmin = isUserAdmin(user)
       const isSuper = isUserSuperAdmin(user)
+      const sellerProfile = getSellerByUser(user)
+      const approvedSeller = isApprovedSeller(user)
 
       return NextResponse.json({
          authenticated: true,
          isAdmin,
          isSuperAdmin: isSuper,
+         isSeller: approvedSeller,
+         sellerStatus: sellerProfile?.status || 'NONE',
+         sellerId: sellerProfile?.id || null,
+         shopName: sellerProfile?.shopName || null,
          user: {
             id: user.id,
             name: user.name,
             email: user.email,
             login: user.login,
             phone: user.phone,
-            role: user.role || (isSuper ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : 'USER'),
+            role:
+               user.role ||
+               (isSuper
+                  ? 'SUPER_ADMIN'
+                  : isAdmin
+                    ? 'ADMIN'
+                    : approvedSeller
+                      ? 'SELLER'
+                      : 'USER'),
          },
       })
    } catch (error: any) {
       console.error('[CHECK_ADMIN_ACCESS_ERROR]', error)
       return NextResponse.json(
-         { authenticated: false, isAdmin: false, isSuperAdmin: false },
+         {
+            authenticated: false,
+            isAdmin: false,
+            isSuperAdmin: false,
+            isSeller: false,
+            sellerStatus: 'NONE',
+            sellerId: null,
+            shopName: null,
+         },
          { status: 200 }
       )
    }

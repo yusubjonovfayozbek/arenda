@@ -37,7 +37,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-01T00:00:00.000Z",
-    "updatedAt": "2024-01-01T00:00:00.000Z"
+    "updatedAt": "2024-01-01T00:00:00.000Z",
+    "monthlyPrice": 1299800,
+    "region": "Toshkent, Chilonzor",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_1",
+    "owner": {
+      "id": "owner_tashkent_1",
+      "name": "Sardor Tech Rental",
+      "email": "sardor.owner@arenda.uz",
+      "region": "Toshkent, Chilonzor",
+      "avatar": null
+    }
   },
   {
     "id": "prod_2",
@@ -77,7 +88,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-02T00:00:00.000Z",
-    "updatedAt": "2024-01-02T00:00:00.000Z"
+    "updatedAt": "2024-01-02T00:00:00.000Z",
+    "monthlyPrice": 4599800,
+    "region": "Toshkent, Yunusobod",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_2",
+    "owner": {
+      "id": "owner_tashkent_2",
+      "name": "Yunusobod Studio Pro",
+      "email": "studio.owner@arenda.uz",
+      "region": "Toshkent, Yunusobod",
+      "avatar": null
+    }
   },
   {
     "id": "prod_3",
@@ -117,7 +139,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-03T00:00:00.000Z",
-    "updatedAt": "2024-01-03T00:00:00.000Z"
+    "updatedAt": "2024-01-03T00:00:00.000Z",
+    "monthlyPrice": 3699800,
+    "region": "Samarqand",
+    "rentalMode": "both",
+    "ownerId": "owner_samarkand_1",
+    "owner": {
+      "id": "owner_samarkand_1",
+      "name": "Samarqand Jihozlar Markazi",
+      "email": "samarkand.owner@arenda.uz",
+      "region": "Samarqand",
+      "avatar": null
+    }
   },
   {
     "id": "prod_4",
@@ -157,7 +190,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-04T00:00:00.000Z",
-    "updatedAt": "2024-01-04T00:00:00.000Z"
+    "updatedAt": "2024-01-04T00:00:00.000Z",
+    "monthlyPrice": 2200000,
+    "region": "Toshkent, Chilonzor",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_1",
+    "owner": {
+      "id": "owner_tashkent_1",
+      "name": "Sardor Tech Rental",
+      "email": "sardor.owner@arenda.uz",
+      "region": "Toshkent, Chilonzor",
+      "avatar": null
+    }
   },
   {
     "id": "prod_5",
@@ -197,7 +241,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-05T00:00:00.000Z",
-    "updatedAt": "2024-01-05T00:00:00.000Z"
+    "updatedAt": "2024-01-05T00:00:00.000Z",
+    "monthlyPrice": 3700000,
+    "region": "Toshkent, Yunusobod",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_2",
+    "owner": {
+      "id": "owner_tashkent_2",
+      "name": "Yunusobod Studio Pro",
+      "email": "studio.owner@arenda.uz",
+      "region": "Toshkent, Yunusobod",
+      "avatar": null
+    }
   },
   {
     "id": "prod_6",
@@ -237,7 +292,18 @@
     ],
     "orders": [],
     "createdAt": "2024-01-06T00:00:00.000Z",
-    "updatedAt": "2024-01-06T00:00:00.000Z"
+    "updatedAt": "2024-01-06T00:00:00.000Z",
+    "monthlyPrice": 1799800,
+    "region": "Samarqand",
+    "rentalMode": "both",
+    "ownerId": "owner_samarkand_1",
+    "owner": {
+      "id": "owner_samarkand_1",
+      "name": "Samarqand Jihozlar Markazi",
+      "email": "samarkand.owner@arenda.uz",
+      "region": "Samarqand",
+      "avatar": null
+    }
   },
   {
     "id": "prod_1794156105490_vzsf",
@@ -249,13 +315,13 @@
       "description": "Design studio accessories",
       "logo": "https://cdn.logojoy.com/wp-content/uploads/20221122125557/morridge-coffee-vintage-logo-600x392.png"
     },
-    "categories": {
-      "set": [
-        {
-          "id": "cat_electronics"
-        }
-      ]
-    },
+    "categories": [
+      {
+        "id": "cat_electronics",
+        "title": "Electronics",
+        "description": "Gadgets and electronic devices"
+      }
+    ],
     "keywords": [
       "dji ronin rs3 gimbal",
       "bkid"
@@ -276,7 +342,18 @@
     ],
     "orders": [],
     "createdAt": "2026-11-08T16:41:45.491Z",
-    "updatedAt": "2026-11-08T16:41:45.492Z"
+    "updatedAt": "2026-11-08T16:41:45.492Z",
+    "monthlyPrice": 1700000,
+    "region": "Toshkent, Chilonzor",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_1",
+    "owner": {
+      "id": "owner_tashkent_1",
+      "name": "Sardor Tech Rental",
+      "email": "sardor.owner@arenda.uz",
+      "region": "Toshkent, Chilonzor",
+      "avatar": null
+    }
   },
   {
     "id": "prod_1793791365191_1518",
@@ -315,7 +392,18 @@
     ],
     "orders": [],
     "createdAt": "2026-11-04T11:22:45.191Z",
-    "updatedAt": "2026-11-04T11:22:45.191Z"
+    "updatedAt": "2026-11-04T11:22:45.191Z",
+    "monthlyPrice": 2999800,
+    "region": "Toshkent, Yunusobod",
+    "rentalMode": "both",
+    "ownerId": "owner_tashkent_2",
+    "owner": {
+      "id": "owner_tashkent_2",
+      "name": "Yunusobod Studio Pro",
+      "email": "studio.owner@arenda.uz",
+      "region": "Toshkent, Yunusobod",
+      "avatar": null
+    }
   },
   {
     "id": "prod_1793791365190_yh0v",
@@ -357,6 +445,17 @@
     ],
     "orders": [],
     "createdAt": "2026-11-04T11:22:45.190Z",
-    "updatedAt": "2026-11-04T11:22:45.190Z"
+    "updatedAt": "2026-11-04T11:22:45.190Z",
+    "monthlyPrice": 2999800,
+    "region": "Samarqand",
+    "rentalMode": "both",
+    "ownerId": "owner_samarkand_1",
+    "owner": {
+      "id": "owner_samarkand_1",
+      "name": "Samarqand Jihozlar Markazi",
+      "email": "samarkand.owner@arenda.uz",
+      "region": "Samarqand",
+      "avatar": null
+    }
   }
 ]

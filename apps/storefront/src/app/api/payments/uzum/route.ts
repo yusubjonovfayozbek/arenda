@@ -21,24 +21,21 @@ export async function POST(req: NextRequest) {
       assertDatabaseReady()
 
       const serviceId = process.env.UZUM_SERVICE_ID?.trim()
-      if (!serviceId) {
-         return NextResponse.json(
-            {
-               error: 'Uzum Bank sozlamasi (UZUM_SERVICE_ID) kiritilmagan. Server sozlamalarida kiriting yoki "Naqd pul" usulini tanlang.',
-               code: 'PROVIDER_NOT_CONFIGURED',
-               provider: 'uzum',
-            },
-            { status: 503 }
-         )
-      }
-
       const body = await req.json().catch(() => ({}))
       const rentalId = typeof body?.rentalId === 'string' ? body.rentalId.trim() : ''
+      const action = typeof body?.action === 'string' ? body.action.trim() : ''
 
       if (!rentalId) {
          return NextResponse.json(
             { error: 'Uzum Bank to‘lovi uchun arenda buyurtma ID si (rentalId) kerak.' },
             { status: 400 }
+         )
+      }
+
+      if (serviceId && action === 'confirm_demo_payment') {
+         return NextResponse.json(
+            { error: 'Jonli Uzum Bank merchant sozlanganda demo tasdiqlash o‘chirilgan.' },
+            { status: 403 }
          )
       }
 
@@ -69,33 +66,87 @@ export async function POST(req: NextRequest) {
          rental.paidAmountUzs && rental.paidAmountUzs > 0
             ? Math.round(rental.paidAmountUzs)
             : toUzsAmount(rental.totalAmount)
-      const amountInTiyin = amountUzs * 100
 
-      const params = new URLSearchParams({
-         serviceId,
-         orderId: rental.id,
-         amount: String(amountInTiyin),
-      })
-      const checkoutUrl = `https://www.apelsin.uz/open-service?${params.toString()}`
+      if (serviceId) {
+         const amountInTiyin = amountUzs * 100
+         const params = new URLSearchParams({
+            serviceId,
+            orderId: rental.id,
+            amount: String(amountInTiyin),
+         })
+         const checkoutUrl = `https://www.apelsin.uz/open-service?${params.toString()}`
+
+         await prisma.rental.update({
+            where: { id: rental.id },
+            data: {
+               paymentMethod: 'uzum',
+               paymentProvider: 'UZUM',
+               paymentStatus: 'AWAITING_PAYMENT',
+               paidAmountUzs: amountUzs,
+               paymeReceiptUrl: checkoutUrl,
+               expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+            },
+         })
+
+         return NextResponse.json({
+            status: 'awaiting_payment',
+            mode: 'live',
+            provider: 'uzum',
+            paymentStatus: 'AWAITING_PAYMENT',
+            rentalId: rental.id,
+            checkoutUrl,
+            amountUzs,
+         })
+      }
+
+      if (action === 'confirm_demo_payment') {
+         const updated = await prisma.rental.update({
+            where: { id: rental.id },
+            data: {
+               paymentMethod: 'uzum',
+               paymentProvider: 'UZUM_DEMO',
+               paymentStatus: 'PAID',
+               paidAmountUzs: amountUzs,
+               paidAt: new Date(),
+               expiresAt: null,
+               paymentMetadata: {
+                  demo: true,
+                  provider: 'uzum',
+                  confirmedByUserId: user.id,
+                  confirmedAt: new Date().toISOString(),
+               },
+            },
+         })
+
+         return NextResponse.json({
+            status: 'paid',
+            mode: 'demo',
+            provider: 'uzum',
+            paymentStatus: 'PAID',
+            rentalId: updated.id,
+            transactionId: updated.transactionId,
+            amountUzs,
+         })
+      }
 
       await prisma.rental.update({
          where: { id: rental.id },
          data: {
             paymentMethod: 'uzum',
-            paymentProvider: 'UZUM',
+            paymentProvider: 'UZUM_DEMO',
             paymentStatus: 'AWAITING_PAYMENT',
             paidAmountUzs: amountUzs,
-            paymeReceiptUrl: checkoutUrl,
             expiresAt: new Date(Date.now() + 15 * 60 * 1000),
          },
       })
 
       return NextResponse.json({
-         status: 'awaiting_payment',
+         status: 'demo_ready',
+         mode: 'demo',
          provider: 'uzum',
          paymentStatus: 'AWAITING_PAYMENT',
          rentalId: rental.id,
-         checkoutUrl,
+         transactionId: rental.transactionId,
          amountUzs,
       })
    } catch (error: any) {
@@ -104,7 +155,7 @@ export async function POST(req: NextRequest) {
       }
       console.error('[Uzum Checkout Error]', error)
       return NextResponse.json(
-         { error: 'Uzum Bank to‘lov havolasini yaratishda xatolik yuz berdi.' },
+         { error: 'Uzum Bank to‘lovini rasmiylashtirishda xatolik yuz berdi.' },
          { status: 500 }
       )
    }

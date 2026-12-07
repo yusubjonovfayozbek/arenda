@@ -11,7 +11,7 @@ export interface UserRecord {
    phone?: string
    passwordHash: string
    salt: string
-   role?: 'USER' | 'ADMIN' | 'SUPER_ADMIN'
+   role?: 'USER' | 'SELLER' | 'ADMIN' | 'SUPER_ADMIN'
    isEmailVerified: boolean
    isPhoneVerified: boolean
    birthday?: string
@@ -570,5 +570,30 @@ export function isUserAdmin(userOrIdentifier: any): boolean {
       return true
    }
    return getAllowedAdminEmails().includes(normEmail)
+}
+
+export function isUserSeller(userOrIdentifier: any): boolean {
+   if (!userOrIdentifier) return false
+   if (typeof userOrIdentifier === 'string') {
+      const user = findUserByLogin(userOrIdentifier)
+      return user?.role === 'SELLER'
+   }
+   return userOrIdentifier.role === 'SELLER'
+}
+
+export function getSanitizedUsers() {
+   return getAllUsers().map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      login: u.login,
+      phone: u.phone,
+      role: u.role || 'USER',
+      isEmailVerified: u.isEmailVerified,
+      isPhoneVerified: u.isPhoneVerified,
+      image: u.image,
+      createdAt: u.createdAt,
+      updatedAt: u.updatedAt,
+   }))
 }
 

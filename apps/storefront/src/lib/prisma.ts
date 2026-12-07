@@ -330,6 +330,16 @@ function createModelHandler(modelName: string) {
             }
             if (args?.where?.isAvailable !== undefined) {
                list = list.filter((p) => p.isAvailable === args.where.isAvailable)
+               if (args.where.isAvailable === true) {
+                  list = list.filter(
+                     (p) =>
+                        p.moderationStatus !== 'PENDING_REVIEW' &&
+                        p.moderationStatus !== 'REJECTED'
+                  )
+               }
+            }
+            if (args?.where?.ownerId) {
+               list = list.filter((p) => p.ownerId === args.where.ownerId)
             }
             if (args?.skip) list = list.slice(args.skip)
             if (args?.take) list = list.slice(0, args.take)
@@ -360,9 +370,28 @@ function createModelHandler(modelName: string) {
             const { getAllUsers } = require('./users-store')
             return getAllUsers()
          }
-         if (modelName === 'owner') return [authorData]
+         if (modelName === 'owner' || modelName === 'sellerprofile') {
+            const { getAllSellers } = require('./seller-store')
+            return getAllSellers()
+         }
+         if (modelName === 'platformsettings') {
+            const { getMarketplaceSettings } = require('./seller-store')
+            return [getMarketplaceSettings()]
+         }
+         if (modelName === 'dispute') {
+            const { getAllDisputes } = require('./seller-store')
+            return getAllDisputes()
+         }
+         if (modelName === 'productreview' || modelName === 'ownerreview') {
+            return []
+         }
          return []
       },
+      aggregate: async () => ({
+         _avg: { rating: null },
+         _count: { id: 0, _all: 0 },
+      }),
+      groupBy: async () => [],
       findUnique: async (args?: any) => {
          const where = args?.where ?? {}
          if (modelName === 'product') {
@@ -409,6 +438,18 @@ function createModelHandler(modelName: string) {
          if (modelName === 'order') {
             return ordersData.find((o) => o.id === where.id) ?? ordersData[0]
          }
+         if (modelName === 'owner' || modelName === 'sellerprofile') {
+            const { getAllSellers } = require('./seller-store')
+            const list = getAllSellers()
+            if (where.id) return list.find((o: any) => o.id === where.id) || null
+            if (where.userId) return list.find((o: any) => o.userId === where.userId) || null
+            if (where.email) return list.find((o: any) => o.email === where.email) || null
+            return modelName === 'sellerprofile' ? null : (list[0] || null)
+         }
+         if (modelName === 'platformsettings') {
+            const { getMarketplaceSettings } = require('./seller-store')
+            return getMarketplaceSettings()
+         }
          return null
       },
       findUniqueOrThrow: async (args?: any) => {
@@ -431,6 +472,13 @@ function createModelHandler(modelName: string) {
             if (where.phone) return findUserByPhone(where.phone)
             const list = getAllUsers()
             return list[0] ?? userData
+         }
+         if (modelName === 'sellerprofile') {
+            const { getAllSellers } = require('./seller-store')
+            const list = getAllSellers()
+            if (where.id) return list.find((o: any) => o.id === where.id) || null
+            if (where.userId) return list.find((o: any) => o.userId === where.userId) || null
+            return null
          }
          const list = await createModelHandler(modelName).findMany(args)
          return list[0] ?? null
@@ -578,6 +626,16 @@ function createModelHandler(modelName: string) {
             }
             return createNewRental(create)
          }
+         if (modelName === 'sellerprofile') {
+            const { getAllSellers } = require('./seller-store')
+            const list = getAllSellers()
+            const existing = where.userId
+               ? list.find((s: any) => s.userId === where.userId)
+               : where.id
+                 ? list.find((s: any) => s.id === where.id)
+                 : null
+            return existing || { ...create, ...update }
+         }
          return { ...args?.update, ...args?.create }
       },
       delete: async (args?: any) => {
@@ -705,6 +763,20 @@ async function bootstrapDatabase(db: any) {
                id: cat.id,
                title: cat.title,
                description: cat.description,
+            },
+         }).catch(() => {})
+      }
+
+      const { defaultOwners } = require('./products-store')
+      for (const owner of defaultOwners) {
+         await db.owner.upsert({
+            where: { id: owner.id },
+            update: { name: owner.name, region: owner.region },
+            create: {
+               id: owner.id,
+               email: owner.email,
+               name: owner.name,
+               region: owner.region,
             },
          }).catch(() => {})
       }

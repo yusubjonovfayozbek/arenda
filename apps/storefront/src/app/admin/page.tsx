@@ -186,13 +186,28 @@ export default function AdminDashboardPage() {
       }
    }
 
-   const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'brands' | 'rentals' | 'permissions' | 'overview' | 'users' | 'news'>('products')
+   const [activeTab, setActiveTab] = useState<'products' | 'sellers' | 'categories' | 'brands' | 'rentals' | 'permissions' | 'overview' | 'users' | 'news'>('products')
    const [adminEmails, setAdminEmails] = useState<string[]>([])
    const [newEmail, setNewEmail] = useState('')
    const [isLoadingEmails, setIsLoadingEmails] = useState(false)
    const [isAddingEmail, setIsAddingEmail] = useState(false)
    const [removingEmail, setRemovingEmail] = useState<string | null>(null)
    const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+   // Sellers & Marketplace Settings state
+   const [sellersList, setSellersList] = useState<any[]>([])
+   const [sellerCounts, setSellerCounts] = useState({ total: 0, pending: 0, approved: 0, rejected: 0, suspended: 0 })
+   const [sellerFilter, setSellerFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED'>('ALL')
+   const [isLoadingSellers, setIsLoadingSellers] = useState(false)
+   const [reviewingSellerId, setReviewingSellerId] = useState<string | null>(null)
+   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null)
+   const [rejectReasonText, setRejectReasonText] = useState('')
+   const [sellerCommissionDrafts, setSellerCommissionDrafts] = useState<Record<string, string>>({})
+   const [marketplaceSettings, setMarketplaceSettings] = useState<{ defaultCommissionRate: number; autoApproveProducts: boolean }>({
+      defaultCommissionRate: 10,
+      autoApproveProducts: true,
+   })
+   const [savingSettings, setSavingSettings] = useState(false)
 
    // Products state
    const [productsList, setProductsList] = useState<any[]>([])
@@ -263,6 +278,7 @@ export default function AdminDashboardPage() {
    // Initial check and fetch
    useEffect(() => {
       fetchProducts()
+      fetchSellers()
       fetchCategories()
       fetchBrands()
       fetchRentals()
@@ -270,6 +286,141 @@ export default function AdminDashboardPage() {
       fetchUsers()
       fetchNews()
    }, [])
+
+   async function fetchSellers() {
+      try {
+         setIsLoadingSellers(true)
+         const res = await fetch('/api/admin/sellers', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setSellersList(data.sellers || [])
+            if (data.counts) setSellerCounts(data.counts)
+            if (data.settings) setMarketplaceSettings(data.settings)
+            const drafts: Record<string, string> = {}
+            for (const s of data.sellers || []) {
+               drafts[s.id] = String(s.commissionRate ?? 10)
+            }
+            setSellerCommissionDrafts(drafts)
+         }
+      } catch (err) {
+         console.error('Failed to load sellers:', err)
+      } finally {
+         setIsLoadingSellers(false)
+      }
+   }
+
+   async function handleReviewSeller(
+      sellerId: string,
+      status: 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'PENDING',
+      rejectionReason?: string,
+      commissionRate?: number
+   ) {
+      try {
+         setReviewingSellerId(sellerId)
+         const res = await fetch('/api/admin/sellers', {
+            method: 'PATCH',
+            headers: {
+               'Content-Type': 'application/json',
+               'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+               sellerId,
+               status,
+               rejectionReason,
+               commissionRate,
+            }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'Ijarachi holatini yangilab bo‘lmadi')
+         }
+         toast.success(data.message || 'Ijarachi holati yangilandi')
+         setRejectTargetId(null)
+         setRejectReasonText('')
+         await Promise.all([fetchSellers(), fetchUsers()])
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setReviewingSellerId(null)
+      }
+   }
+
+   async function handleSavePlatformSettings(e: React.FormEvent) {
+      e.preventDefault()
+      try {
+         setSavingSettings(true)
+         const res = await fetch('/api/admin/settings', {
+            method: 'PATCH',
+            headers: {
+               'Content-Type': 'application/json',
+               'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(marketplaceSettings),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'Sozlamalarni saqlab bo‘lmadi')
+         }
+         if (data.settings) setMarketplaceSettings(data.settings)
+         toast.success('Platforma komissiyasi va moderatsiya sozlamalari saqlandi!')
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setSavingSettings(false)
+      }
+   }
+
+   async function handleModerateProduct(prod: any, moderationStatus: 'APPROVED' | 'REJECTED') {
+      try {
+         const res = await fetch('/api/admin/products', {
+            method: 'PUT',
+            headers: {
+               'Content-Type': 'application/json',
+               'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify({
+               id: prod.id,
+               moderationStatus,
+               isAvailable: moderationStatus === 'APPROVED',
+            }),
+         })
+         if (!res.ok) {
+            throw new Error('Moderatsiya holatini saqlab bo‘lmadi')
+         }
+         toast.success(
+            moderationStatus === 'APPROVED'
+               ? `"${prod.title}" saytda ko‘rinishga tasdiqlandi`
+               : `"${prod.title}" moderatsiyadan rad etildi`
+         )
+         await fetchProducts()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      }
+   }
+
+   async function handleUpdateRentalAdmin(rentalId: string, payload: Record<string, any>) {
+      try {
+         setConfirmingPaymentId(rentalId)
+         const res = await fetch(`/api/rentals/${rentalId}`, {
+            method: 'PATCH',
+            headers: {
+               'Content-Type': 'application/json',
+               'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(payload),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) {
+            throw new Error(data.error || 'Buyurtmani yangilab bo‘lmadi')
+         }
+         toast.success('Buyurtma holati yangilandi')
+         await fetchRentals()
+      } catch (err: any) {
+         toast.error(err?.message || 'Xatolik yuz berdi')
+      } finally {
+         setConfirmingPaymentId(null)
+      }
+   }
 
    async function fetchProducts() {
       try {
@@ -605,15 +756,12 @@ export default function AdminDashboardPage() {
    async function fetchUsers() {
       try {
          setIsLoadingUsers(true)
-         // In Next.js storefront, we can fetch all users
-         const res = await fetch('/api/profile', { cache: 'no-store' })
-         // Seed/mock display users
-         setUsersList([
-            { id: 'admin', name: 'Bosh Administrator', email: 'admin@arenda.uz', role: 'SUPER_ADMIN', phone: '+998 90 000 00 01' },
-            { id: 'user_1', name: 'Fayozbek Yusubjonov', email: 'yusubjonovfayozbek1@gmail.com', role: 'USER', phone: '+998 90 123 45 67' },
-            { id: 'user_2', name: 'Fayozbek Yusubjonov', email: 'fayozchekyusubhonov@gmail.com', role: 'USER', phone: '+998 90 123 45 67' },
-         ])
-      } catch (err) {
+         const res = await fetch('/api/admin/users', { cache: 'no-store' })
+         if (res.ok) {
+            const data = await res.json()
+            setUsersList(data.users || [])
+         }
+      } catch {
          // ignore
       } finally {
          setIsLoadingUsers(false)
@@ -1068,6 +1216,29 @@ export default function AdminDashboardPage() {
 
                <button
                   type="button"
+                  onClick={() => setActiveTab('sellers')}
+                  className={cn(
+                     'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
+                     activeTab === 'sellers'
+                        ? 'bg-[#E3B04B] text-black shadow-xs font-bold'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  )}
+               >
+                  <Store className="h-4 w-4" />
+                  <span>Ijarachilar & Arizalar</span>
+                  {sellerCounts.pending > 0 ? (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-red-600 text-white font-bold font-mono tabular-nums">
+                        {sellerCounts.pending}
+                     </span>
+                  ) : sellerCounts.total > 0 ? (
+                     <span className="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-black/10 dark:bg-white/20 font-mono tabular-nums">
+                        {sellerCounts.total}
+                     </span>
+                  ) : null}
+               </button>
+
+               <button
+                  type="button"
                   onClick={() => setActiveTab('categories')}
                   className={cn(
                      'px-3.5 py-2 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 cursor-pointer shrink-0',
@@ -1409,93 +1580,391 @@ export default function AdminDashboardPage() {
             )}
 
             {/* ============================================================ */}
-            {/* TAB 2: OVERVIEW STATS */}
+            {/* TAB: SELLERS & APPLICATIONS (IJARACHILAR VA ARIZALAR) */}
             {/* ============================================================ */}
-            {activeTab === 'overview' && (
+            {activeTab === 'sellers' && (
                <div className="space-y-6 animate-in fade-in">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                     {/* Stat 1 */}
-                     <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
-                        <div className="flex items-center justify-between text-muted-foreground mb-3">
-                           <span className="text-xs font-semibold uppercase tracking-wider">Jami Tushum</span>
-                           <CreditCard className="h-4 w-4 text-[#E3B04B]" />
-                        </div>
-                        <div className="text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
-                           14 850 000 so‘m
-                        </div>
-                        <p className="text-[11px] text-emerald-600 mt-1 font-medium flex items-center gap-1">
-                           <span>↑ 18.2%</span>
-                           <span className="text-muted-foreground">o‘tgan oyga nisbatan</span>
+                  {/* Platform Commission & Moderation Settings */}
+                  <form
+                     onSubmit={handleSavePlatformSettings}
+                     className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                     <div className="space-y-1">
+                        <h2 className="font-['Space_Grotesk',sans-serif] font-bold text-base text-foreground flex items-center gap-2">
+                           <DollarSign className="h-4 w-4 text-[#E3B04B]" />
+                           Platforma Komissiyasi va Moderatsiya Sozlamalari
+                        </h2>
+                        <p className="text-xs text-muted-foreground">
+                           Yangi ijarachilar uchun standart komissiya foizi hamda mahsulot joylash tartibi.
                         </p>
                      </div>
 
-                     {/* Stat 2 */}
-                     <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
-                        <div className="flex items-center justify-between text-muted-foreground mb-3">
-                           <span className="text-xs font-semibold uppercase tracking-wider">Faol Ijaralar</span>
-                           <Package className="h-4 w-4 text-blue-500" />
+                     <div className="flex flex-wrap items-center gap-4">
+                        <div className="flex items-center gap-2">
+                           <label className="text-xs font-medium text-foreground whitespace-nowrap">
+                              Komissiya (%):
+                           </label>
+                           <input
+                              type="number"
+                              min={0}
+                              max={50}
+                              step={0.5}
+                              value={marketplaceSettings.defaultCommissionRate}
+                              onChange={(e) =>
+                                 setMarketplaceSettings({
+                                    ...marketplaceSettings,
+                                    defaultCommissionRate: Number(e.target.value) || 0,
+                                 })
+                              }
+                              className="w-20 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-background text-xs font-mono tabular-nums"
+                           />
                         </div>
-                        <div className="text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
-                           12 ta ijara
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                           3 ta qaytarilishi kutilmoqda
-                        </p>
+
+                        <label className="flex items-center gap-2 text-xs font-medium text-foreground cursor-pointer">
+                           <input
+                              type="checkbox"
+                              checked={marketplaceSettings.autoApproveProducts}
+                              onChange={(e) =>
+                                 setMarketplaceSettings({
+                                    ...marketplaceSettings,
+                                    autoApproveProducts: e.target.checked,
+                                 })
+                              }
+                           />
+                           <span>Mahsulotlarni avtomatik tasdiqlash</span>
+                        </label>
+
+                        <button
+                           type="submit"
+                           disabled={savingSettings}
+                           className="px-4 py-2 rounded-xl bg-[#E3B04B] hover:bg-[#d6a23a] text-black font-bold text-xs cursor-pointer disabled:opacity-50"
+                        >
+                           {savingSettings ? 'Saqlanmoqda...' : 'Sozlamalarni saqlash'}
+                        </button>
+                     </div>
+                  </form>
+
+                  {/* Filter Chips & Refresh */}
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                     <div className="flex flex-wrap gap-2">
+                        {[
+                           { key: 'ALL', label: `Barchasi (${sellerCounts.total})` },
+                           { key: 'PENDING', label: `Kutilmoqda (${sellerCounts.pending})` },
+                           { key: 'APPROVED', label: `Tasdiqlangan (${sellerCounts.approved})` },
+                           { key: 'REJECTED', label: `Rad etilgan (${sellerCounts.rejected})` },
+                           { key: 'SUSPENDED', label: `Bloklangan (${sellerCounts.suspended})` },
+                        ].map((item) => (
+                           <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => setSellerFilter(item.key as any)}
+                              className={cn(
+                                 'px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors',
+                                 sellerFilter === item.key
+                                    ? 'bg-foreground text-background border-foreground'
+                                    : 'bg-white dark:bg-neutral-900 text-muted-foreground border-neutral-200 dark:border-neutral-800 hover:text-foreground'
+                              )}
+                           >
+                              {item.label}
+                           </button>
+                        ))}
                      </div>
 
-                     {/* Stat 3 */}
-                     <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
-                        <div className="flex items-center justify-between text-muted-foreground mb-3">
-                           <span className="text-xs font-semibold uppercase tracking-wider">Mahsulotlar</span>
-                           <Store className="h-4 w-4 text-emerald-500" />
-                        </div>
-                        <div className="text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
-                           18 xil buyum
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                           Hammasi ijaraga tayyor
-                        </p>
-                     </div>
-
-                     {/* Stat 4 */}
-                     <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
-                        <div className="flex items-center justify-between text-muted-foreground mb-3">
-                           <span className="text-xs font-semibold uppercase tracking-wider">Foydalanuvchilar</span>
-                           <Users className="h-4 w-4 text-purple-500" />
-                        </div>
-                        <div className="text-2xl font-bold font-['Space_Grotesk',sans-serif] text-foreground">
-                           8 ta akkaunt
-                        </div>
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                           {adminEmails.length} ta admin tayinlangan
-                        </p>
-                     </div>
+                     <button
+                        type="button"
+                        onClick={fetchSellers}
+                        className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-background cursor-pointer"
+                     >
+                        <RefreshCw className={cn('h-3.5 w-3.5', isLoadingSellers && 'animate-spin')} />
+                        <span>Yangilash</span>
+                     </button>
                   </div>
 
-                  {/* Quick Activity Box */}
-                  <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-3">
-                     <h3 className="font-bold text-sm text-foreground">
-                        Oxirgi Harakatlar va Ijara Holati
-                     </h3>
-                     <div className="space-y-2 text-xs">
-                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 flex items-center justify-between">
-                           <div className="flex items-center gap-2.5">
-                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                              <span>Sony FX3 Cinema Camera — 3 kunlik ijaraga olindi</span>
+                  {/* Seller Cards */}
+                  <div className="space-y-3">
+                     {sellersList
+                        .filter((s) => sellerFilter === 'ALL' || s.status === sellerFilter)
+                        .map((s) => (
+                           <div
+                              key={s.id}
+                              className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs space-y-4"
+                           >
+                              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                                 <div className="space-y-1.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                       <h3 className="font-bold text-sm sm:text-base text-foreground">
+                                          {s.shopName}
+                                       </h3>
+                                       <span
+                                          className={cn(
+                                             'text-[10px] font-bold uppercase px-2 py-0.5 rounded',
+                                             s.status === 'APPROVED'
+                                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                                : s.status === 'PENDING'
+                                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                                  : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                                          )}
+                                       >
+                                          {s.status === 'PENDING'
+                                             ? 'Kutilmoqda'
+                                             : s.status === 'APPROVED'
+                                               ? 'Tasdiqlangan'
+                                               : s.status === 'SUSPENDED'
+                                                 ? 'Bloklangan'
+                                                 : 'Rad etilgan'}
+                                       </span>
+                                       <span className="text-[11px] font-mono tabular-nums text-muted-foreground">
+                                          {s.productCount ?? 0} ta mahsulot
+                                       </span>
+                                    </div>
+
+                                    <p className="text-xs text-muted-foreground">
+                                       Ariza egasi: <span className="font-semibold text-foreground">{s.fullName}</span> ·{' '}
+                                       <span className="font-mono">{s.email}</span> ·{' '}
+                                       <span className="font-mono tabular-nums">{s.phone}</span>
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                       Hudud: <span className="text-foreground font-medium">{s.region}</span>
+                                       {s.address ? ` (${s.address})` : ''} · Yo‘nalish: {s.categoryFocus}
+                                       {s.documentId ? ` · Hujjat: ${s.documentId}` : ''}
+                                    </p>
+                                    {s.bio && (
+                                       <p className="text-xs text-foreground/90 bg-neutral-50 dark:bg-neutral-800/50 rounded-lg px-3 py-2 border border-neutral-200 dark:border-neutral-800">
+                                          {s.bio}
+                                       </p>
+                                    )}
+                                    {s.rejectionReason && (
+                                       <p className="text-xs text-red-600 dark:text-red-400">
+                                          Izoh / sabab: {s.rejectionReason}
+                                       </p>
+                                    )}
+                                 </div>
+
+                                 <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0">
+                                    <div className="flex items-center gap-1.5 text-xs">
+                                       <span className="text-muted-foreground">Komissiya %:</span>
+                                       <input
+                                          type="number"
+                                          min={0}
+                                          max={50}
+                                          step={0.5}
+                                          value={sellerCommissionDrafts[s.id] ?? String(s.commissionRate ?? 10)}
+                                          onChange={(e) =>
+                                             setSellerCommissionDrafts({
+                                                ...sellerCommissionDrafts,
+                                                [s.id]: e.target.value,
+                                             })
+                                          }
+                                          className="w-16 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-background font-mono tabular-nums text-xs"
+                                       />
+                                       <button
+                                          type="button"
+                                          disabled={reviewingSellerId === s.id}
+                                          onClick={() =>
+                                             handleReviewSeller(
+                                                s.id,
+                                                s.status,
+                                                s.rejectionReason || undefined,
+                                                Number(sellerCommissionDrafts[s.id] ?? s.commissionRate)
+                                             )
+                                          }
+                                          className="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-[11px] font-semibold cursor-pointer"
+                                       >
+                                          Saqlash
+                                       </button>
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1.5">
+                                       {s.status !== 'APPROVED' && (
+                                          <button
+                                             type="button"
+                                             disabled={reviewingSellerId === s.id}
+                                             onClick={() =>
+                                                handleReviewSeller(
+                                                   s.id,
+                                                   'APPROVED',
+                                                   undefined,
+                                                   Number(sellerCommissionDrafts[s.id] ?? s.commissionRate)
+                                                )
+                                             }
+                                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                                          >
+                                             Tasdiqlash
+                                          </button>
+                                       )}
+
+                                       {s.status !== 'REJECTED' && (
+                                          <button
+                                             type="button"
+                                             disabled={reviewingSellerId === s.id}
+                                             onClick={() => {
+                                                setRejectTargetId(s.id)
+                                                setRejectReasonText(s.rejectionReason || '')
+                                             }}
+                                             className="px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold cursor-pointer"
+                                          >
+                                             Rad etish
+                                          </button>
+                                       )}
+
+                                       {s.status === 'APPROVED' && (
+                                          <button
+                                             type="button"
+                                             disabled={reviewingSellerId === s.id}
+                                             onClick={() =>
+                                                handleReviewSeller(s.id, 'SUSPENDED', 'Admin tomonidan vaqtincha bloklandi')
+                                             }
+                                             className="px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800 text-amber-700 dark:text-amber-400 text-xs font-semibold cursor-pointer"
+                                          >
+                                             Bloklash
+                                          </button>
+                                       )}
+                                    </div>
+                                 </div>
+                              </div>
+
+                              {rejectTargetId === s.id && (
+                                 <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 flex flex-col sm:flex-row gap-2">
+                                    <input
+                                       type="text"
+                                       placeholder="Rad etish sababini yozing (foydalanuvchiga ko‘rinadi)..."
+                                       value={rejectReasonText}
+                                       onChange={(e) => setRejectReasonText(e.target.value)}
+                                       className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-background text-xs"
+                                    />
+                                    <button
+                                       type="button"
+                                       onClick={() =>
+                                          handleReviewSeller(
+                                             s.id,
+                                             'REJECTED',
+                                             rejectReasonText || 'Ma’lumotlar talabga javob bermadi'
+                                          )
+                                       }
+                                       className="px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-bold cursor-pointer"
+                                    >
+                                       Rad etishni tasdiqlash
+                                    </button>
+                                    <button
+                                       type="button"
+                                       onClick={() => setRejectTargetId(null)}
+                                       className="px-3 py-2 rounded-lg border text-xs cursor-pointer"
+                                    >
+                                       Bekor
+                                    </button>
+                                 </div>
+                              )}
                            </div>
-                           <span className="text-[11px] font-mono text-muted-foreground">Bugun, 14:20</span>
+                        ))}
+
+                     {sellersList.filter((s) => sellerFilter === 'ALL' || s.status === sellerFilter).length === 0 && (
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-10 text-center text-xs text-muted-foreground">
+                           Ushbu filtr bo‘yicha ijarachi yoki ariza topilmadi.
                         </div>
-                        <div className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 flex items-center justify-between">
-                           <div className="flex items-center gap-2.5">
-                              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                              <span>DJI Ronin RS3 Pro Gimbal — Qaytarildi va qabul qilindi</span>
-                           </div>
-                           <span className="text-[11px] font-mono text-muted-foreground">Kecha, 18:45</span>
-                        </div>
-                     </div>
+                     )}
                   </div>
                </div>
             )}
+
+            {/* ============================================================ */}
+            {/* TAB 2: OVERVIEW STATS (DINAMIK HAQIQIY KO‘RSATKICHLAR) */}
+            {/* ============================================================ */}
+            {activeTab === 'overview' && (() => {
+               const totalRevenue = rentalsList
+                  .filter((r) => r.status !== 'CANCELLED')
+                  .reduce((sum, r) => sum + Math.max(0, Number(r.totalAmount || 0) - Number(r.deposit || 0)), 0)
+               const totalCommission = rentalsList
+                  .filter((r) => r.status !== 'CANCELLED')
+                  .reduce((sum, r) => sum + Number(r.commissionAmount || 0), 0)
+               const activeRentalsCount = rentalsList.filter((r) => r.status === 'ACTIVE').length
+               const pendingRentalsCount = rentalsList.filter((r) => r.status === 'PENDING').length
+               const availableProductsCount = productsList.filter((p) => p.isAvailable).length
+
+               return (
+                  <div className="space-y-6 animate-in fade-in">
+                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
+                           <div className="flex items-center justify-between text-muted-foreground mb-3">
+                              <span className="text-xs font-semibold uppercase tracking-wider">Jami Ijara Aylanmasi</span>
+                              <CreditCard className="h-4 w-4 text-[#E3B04B]" />
+                           </div>
+                           <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                              {formatPrice(totalRevenue)}
+                           </div>
+                           <p className="text-[11px] text-muted-foreground mt-1 font-mono tabular-nums">
+                              Platforma komissiyasi: {formatPrice(totalCommission)}
+                           </p>
+                        </div>
+
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
+                           <div className="flex items-center justify-between text-muted-foreground mb-3">
+                              <span className="text-xs font-semibold uppercase tracking-wider">Buyurtmalar</span>
+                              <Package className="h-4 w-4 text-blue-500" />
+                           </div>
+                           <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                              {rentalsList.length} ta ijara
+                           </div>
+                           <p className="text-[11px] text-muted-foreground mt-1">
+                              {activeRentalsCount} ta faol · {pendingRentalsCount} ta kutilmoqda
+                           </p>
+                        </div>
+
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
+                           <div className="flex items-center justify-between text-muted-foreground mb-3">
+                              <span className="text-xs font-semibold uppercase tracking-wider">Mahsulotlar</span>
+                              <Store className="h-4 w-4 text-emerald-500" />
+                           </div>
+                           <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                              {productsList.length} xil buyum
+                           </div>
+                           <p className="text-[11px] text-muted-foreground mt-1">
+                              {availableProductsCount} tasi ijaraga tayyor
+                           </p>
+                        </div>
+
+                        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 shadow-xs">
+                           <div className="flex items-center justify-between text-muted-foreground mb-3">
+                              <span className="text-xs font-semibold uppercase tracking-wider">Foydalanuvchi & Ijarachi</span>
+                              <Users className="h-4 w-4 text-purple-500" />
+                           </div>
+                           <div className="text-2xl font-bold font-mono tabular-nums text-foreground">
+                              {usersList.length} ta akkaunt
+                           </div>
+                           <p className="text-[11px] text-muted-foreground mt-1">
+                              {sellerCounts.approved} ta ijarachi · {sellerCounts.pending} ta ariza
+                           </p>
+                        </div>
+                     </div>
+
+                     <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-xs space-y-3">
+                        <h3 className="font-bold text-sm text-foreground">
+                           Oxirgi Buyurtmalar va Harakatlar
+                        </h3>
+                        {rentalsList.length === 0 ? (
+                           <p className="text-xs text-muted-foreground py-3">
+                              Hozircha platformada qayd etilgan buyurtmalar yo‘q.
+                           </p>
+                        ) : (
+                           <div className="space-y-2 text-xs">
+                              {rentalsList.slice(0, 5).map((r) => (
+                                 <div key={r.id} className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/60 flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2.5">
+                                       <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                                       <span>
+                                          <b>{r.productTitle}</b> — {r.customerName} ({r.days} kun · {r.status})
+                                       </span>
+                                    </div>
+                                    <span className="text-[11px] font-mono tabular-nums text-muted-foreground shrink-0">
+                                       {r.startDate} → {r.endDate}
+                                    </span>
+                                 </div>
+                              ))}
+                           </div>
+                        )}
+                     </div>
+                  </div>
+               )
+            })()}
 
             {/* ============================================================ */}
             {/* TAB: PRODUCTS MANAGEMENT (MAHSULOTLARNI KIRITISH VA BOSHQARISH) */}
@@ -1910,10 +2379,10 @@ export default function AdminDashboardPage() {
                            <thead>
                               <tr className="border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-800/40 text-muted-foreground uppercase text-[10px] tracking-wider">
                                  <th className="py-3 px-4">Rasm & Nomi</th>
+                                 <th className="py-3 px-4">Ijarachi / Egasi</th>
                                  <th className="py-3 px-4">Kategoriya</th>
                                  <th className="py-3 px-4">Kunlik narx</th>
                                  <th className="py-3 px-4">Garov (Zalog)</th>
-                                 <th className="py-3 px-4">Zaxira</th>
                                  <th className="py-3 px-4">Holat</th>
                                  <th className="py-3 px-4 text-right">Amallar</th>
                               </tr>
@@ -1925,7 +2394,8 @@ export default function AdminDashboardPage() {
                                        const q = productSearch.toLowerCase()
                                        const matchesTitle = p.title?.toLowerCase().includes(q)
                                        const matchesBrand = p.brand?.title?.toLowerCase().includes(q)
-                                       if (!matchesTitle && !matchesBrand) return false
+                                       const matchesOwner = (p.owner?.shopName || p.owner?.name || '').toLowerCase().includes(q)
+                                       if (!matchesTitle && !matchesBrand && !matchesOwner) return false
                                     }
                                     if (productCategoryFilter !== 'all') {
                                        const matchesCat = p.categories?.some((c: any) => c.id === productCategoryFilter)
@@ -1941,7 +2411,6 @@ export default function AdminDashboardPage() {
 
                                     return (
                                        <tr key={p.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40 transition-colors">
-                                          {/* Image & Title */}
                                           <td className="py-3 px-4">
                                              <div className="flex items-center gap-3">
                                                 <div className="h-11 w-11 rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-800 shrink-0 border border-neutral-200 dark:border-neutral-700">
@@ -1961,30 +2430,37 @@ export default function AdminDashboardPage() {
                                              </div>
                                           </td>
 
-                                          {/* Category */}
+                                          <td className="py-3 px-4">
+                                             <span className="text-xs font-medium text-foreground block">
+                                                {p.owner?.shopName || p.owner?.name || 'Platforma'}
+                                             </span>
+                                             {p.moderationStatus === 'PENDING_REVIEW' && (
+                                                <span className="inline-block mt-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                                                   Moderatsiya kutilmoqda
+                                                </span>
+                                             )}
+                                             {p.moderationStatus === 'REJECTED' && (
+                                                <span className="inline-block mt-0.5 text-[10px] font-bold text-red-600 dark:text-red-400">
+                                                   Rad etilgan
+                                                </span>
+                                             )}
+                                          </td>
+
                                           <td className="py-3 px-4">
                                              <span className="px-2 py-1 rounded-md text-[10px] font-medium bg-neutral-100 dark:bg-neutral-800 text-foreground">
                                                 {p.categories?.[0]?.title || 'Umumiy'}
                                              </span>
                                           </td>
 
-                                          {/* Price */}
-                                          <td className="py-3 px-4 font-mono font-bold text-foreground">
+                                          <td className="py-3 px-4 font-mono tabular-nums font-bold text-foreground">
                                              {formatPrice(p.price)} <span className="text-[10px] font-normal text-muted-foreground">/ kun</span>
                                           </td>
 
-                                          {/* Deposit */}
-                                          <td className="py-3 px-4 font-mono text-muted-foreground">
+                                          <td className="py-3 px-4 font-mono tabular-nums text-muted-foreground">
                                              {formatPrice(p.deposit || Math.round(Number(p.price) * 0.5))}
                                           </td>
 
-                                          {/* Stock */}
-                                          <td className="py-3 px-4 font-mono text-foreground">
-                                             {p.stock ?? 1} ta
-                                          </td>
-
-                                          {/* Status */}
-                                          <td className="py-3 px-4">
+                                          <td className="py-3 px-4 space-y-1">
                                              <button
                                                 type="button"
                                                 onClick={() => handleToggleProductAvailability(p)}
@@ -1996,12 +2472,28 @@ export default function AdminDashboardPage() {
                                                 )}
                                                 title="Holatni o‘zgartirish uchun bosing"
                                              >
-                                                <span className={cn('h-1.5 w-1.5 rounded-full', p.isAvailable ? 'bg-emerald-500' : 'bg-amber-500')} />
-                                                <span>{p.isAvailable ? 'Mavjud' : 'Band / Ijarada'}</span>
+                                                <span>{p.isAvailable ? 'Mavjud' : 'Yopiq'}</span>
                                              </button>
+                                             {(p.moderationStatus === 'PENDING_REVIEW' || p.moderationStatus === 'REJECTED') && (
+                                                <button
+                                                   type="button"
+                                                   onClick={() => handleModerateProduct(p, 'APPROVED')}
+                                                   className="block text-[10px] font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+                                                >
+                                                   Tasdiqlash
+                                                </button>
+                                             )}
+                                             {p.moderationStatus !== 'REJECTED' && (
+                                                <button
+                                                   type="button"
+                                                   onClick={() => handleModerateProduct(p, 'REJECTED')}
+                                                   className="block text-[10px] font-medium text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                                                >
+                                                   Rad etish
+                                                </button>
+                                             )}
                                           </td>
 
-                                          {/* Actions */}
                                           <td className="py-3 px-4 text-right">
                                              <div className="flex items-center justify-end gap-1.5">
                                                 <Link
@@ -2465,20 +2957,80 @@ export default function AdminDashboardPage() {
                                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                                              : rent.status === 'RETURNED'
                                              ? 'bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-300'
+                                             : rent.status === 'CANCELLED'
+                                             ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                                              : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
                                        )}>
-                                          {rent.status === 'ACTIVE' ? 'Faol ijara' : rent.status === 'RETURNED' ? 'Qaytarilgan' : rent.status}
+                                          {rent.status === 'ACTIVE'
+                                             ? 'Faol ijara'
+                                             : rent.status === 'RETURNED'
+                                             ? 'Qaytarilgan'
+                                             : rent.status === 'CANCELLED'
+                                             ? 'Bekor qilingan'
+                                             : rent.status}
                                        </span>
-                                       {rent.paymentStatus === 'AWAITING_CASH_PAYMENT' && (
-                                          <button
-                                             type="button"
-                                             disabled={confirmingPaymentId === rent.id}
-                                             onClick={() => handleConfirmCashPayment(rent.id)}
-                                             className="block px-2 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
-                                          >
-                                             {confirmingPaymentId === rent.id ? 'Saqlanmoqda...' : 'Naqd to‘lovni tasdiqlash'}
-                                          </button>
+                                       {typeof rent.commissionAmount === 'number' && (
+                                          <p className="text-[10px] font-mono tabular-nums text-muted-foreground">
+                                             Komissiya: {formatPrice(rent.commissionAmount)}
+                                          </p>
                                        )}
+                                       <div className="flex flex-wrap gap-1 pt-0.5">
+                                          {rent.paymentStatus === 'AWAITING_CASH_PAYMENT' && (
+                                             <button
+                                                type="button"
+                                                disabled={confirmingPaymentId === rent.id}
+                                                onClick={() => handleConfirmCashPayment(rent.id)}
+                                                className="px-2 py-1 rounded border border-emerald-600 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                             >
+                                                Naqd to‘lov
+                                             </button>
+                                          )}
+                                          {rent.status === 'PENDING' && (
+                                             <>
+                                                <button
+                                                   type="button"
+                                                   disabled={confirmingPaymentId === rent.id}
+                                                   onClick={() => handleUpdateRentalAdmin(rent.id, { status: 'ACTIVE' })}
+                                                   className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                                >
+                                                   Faollashtirish
+                                                </button>
+                                                <button
+                                                   type="button"
+                                                   disabled={confirmingPaymentId === rent.id}
+                                                   onClick={() => handleUpdateRentalAdmin(rent.id, { status: 'CANCELLED' })}
+                                                   className="px-2 py-1 rounded border border-red-300 text-red-600 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                                >
+                                                   Bekor qilish
+                                                </button>
+                                             </>
+                                          )}
+                                          {rent.status === 'ACTIVE' && (
+                                             <button
+                                                type="button"
+                                                disabled={confirmingPaymentId === rent.id}
+                                                onClick={() => handleUpdateRentalAdmin(rent.id, { status: 'RETURNED' })}
+                                                className="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                             >
+                                                Qaytarildi
+                                             </button>
+                                          )}
+                                          {rent.status === 'RETURNED' && !rent.isDepositRefunded && (
+                                             <button
+                                                type="button"
+                                                disabled={confirmingPaymentId === rent.id}
+                                                onClick={() =>
+                                                   handleUpdateRentalAdmin(rent.id, {
+                                                      isDepositRefunded: true,
+                                                      depositRefundAmount: rent.deposit || 0,
+                                                   })
+                                                }
+                                                className="px-2 py-1 rounded border border-blue-400 text-blue-600 dark:text-blue-400 text-[10px] font-semibold cursor-pointer disabled:opacity-50"
+                                             >
+                                                Zalog qaytarildi
+                                             </button>
+                                          )}
+                                       </div>
                                     </td>
                                  </tr>
                               ))}
@@ -2504,32 +3056,53 @@ export default function AdminDashboardPage() {
                      <div className="flex items-center justify-between pb-2 border-b border-neutral-100 dark:border-neutral-800">
                         <div>
                            <h3 className="font-bold text-sm text-foreground">
-                              Platforma Foydalanuvchilari
+                              Platforma Foydalanuvchilari ({usersList.length})
                            </h3>
                            <p className="text-xs text-muted-foreground">
-                              Barcha ro‘yxatdan o‘tgan akkauntlar va ularning huquqlari.
+                              Barcha ro‘yxatdan o‘tgan akkauntlar, ijarachilar va adminlar.
                            </p>
                         </div>
+                        <button
+                           type="button"
+                           onClick={fetchUsers}
+                           className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-background cursor-pointer"
+                        >
+                           <RefreshCw className={cn('h-3.5 w-3.5', isLoadingUsers && 'animate-spin')} />
+                           <span>Yangilash</span>
+                        </button>
                      </div>
 
                      <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
                         {usersList.map((u) => {
-                           const isThisUserAdmin = adminEmails.includes(u.email) || u.role === 'SUPER_ADMIN'
+                           const isThisUserAdmin = u.isAdmin || adminEmails.includes(u.email)
                            return (
                               <div key={u.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                                  <div>
                                     <p className="font-bold text-foreground">{u.name}</p>
                                     <p className="text-[11px] font-mono text-muted-foreground">{u.email}</p>
                                     {u.phone && <p className="text-[11px] text-muted-foreground">{u.phone}</p>}
+                                    {u.shopName && (
+                                       <p className="text-[11px] text-[#E3B04B] font-medium">
+                                          Do‘kon: {u.shopName}
+                                       </p>
+                                    )}
                                  </div>
-                                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                                    {u.role === 'SUPER_ADMIN' ? (
+                                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                                    {u.isSuperAdmin || u.role === 'SUPER_ADMIN' ? (
                                        <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-[#E3B04B] text-black">
                                           SUPER_ADMIN
                                        </span>
                                     ) : isThisUserAdmin ? (
                                        <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
                                           ADMIN
+                                       </span>
+                                    ) : u.sellerStatus === 'APPROVED' || u.role === 'SELLER' ? (
+                                       <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                          IJARACHI (SELLER)
+                                       </span>
+                                    ) : u.sellerStatus === 'PENDING' ? (
+                                       <span className="px-2 py-0.5 rounded font-mono font-bold text-[10px] bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                          ARIZA KUTILMOQDA
                                        </span>
                                     ) : (
                                        <span className="px-2 py-0.5 rounded font-mono text-[10px] bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">
