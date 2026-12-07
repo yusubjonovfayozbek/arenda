@@ -2,6 +2,8 @@ import prisma from '@/lib/prisma'
 
 import { AddressForm } from './components/address-form'
 
+export const dynamic = 'force-dynamic'
+
 export default async function AddressPage({
    params,
 }: {

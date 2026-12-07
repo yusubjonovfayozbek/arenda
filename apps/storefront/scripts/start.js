@@ -13,7 +13,7 @@ const storefrontDir = path.resolve(__dirname, '..')
 if (dbUrl && dbUrl.startsWith('postgres') && !isUnreachableInternal) {
    console.log('[Storefront Startup] PostgreSQL DATABASE_URL detected. Synchronizing Prisma schema...')
    try {
-      execSync('npx prisma db push --accept-data-loss --skip-generate', {
+      execSync('npx prisma db push --skip-generate', {
          stdio: 'inherit',
          cwd: storefrontDir,
          env: process.env,

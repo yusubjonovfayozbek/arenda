@@ -880,8 +880,10 @@ if (dbUrl && dbUrl.startsWith('postgres') && !isUnreachableInternal) {
    prismaInstance = global.__storefrontPrismaClient
    databaseConfigured = true
 
-   // Non-destructive initial catalog/reference seed on startup
-   bootstrapDatabase(prismaInstance).catch(() => {})
+   // Non-destructive initial catalog/reference seed on runtime startup (skip during next build)
+   if (process.env.NEXT_PHASE !== 'phase-production-build') {
+      bootstrapDatabase(prismaInstance).catch(() => {})
+   }
 } else {
    // Preview/build fallback ONLY when PostgreSQL DATABASE_URL is not configured.
    // Transactional endpoints check isDatabaseConfigured() and require real PostgreSQL.
