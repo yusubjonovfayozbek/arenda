@@ -548,7 +548,7 @@ model RentalCustodyRecord {
   updatedAt       DateTime @updatedAt
 
   @@index([rentalId])
-  @@index([storageCode])
+  @@unique([storageCode])
   @@index([assetType])
 }
 
