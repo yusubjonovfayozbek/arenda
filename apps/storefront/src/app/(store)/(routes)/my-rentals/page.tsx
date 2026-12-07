@@ -22,6 +22,9 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { useAuthenticated } from '@/hooks/useAuthentication'
 import { toast } from 'react-hot-toast'
@@ -71,6 +74,138 @@ function getPaymentBadge(method: PaymentMethodType, status: PaymentStatusType) {
             className: 'bg-muted text-foreground',
          }
    }
+}
+
+type CollateralOffer = {
+   id: string
+   itemName: string
+   itemType: string
+   condition: string
+   estimatedValue: number
+   photos: string[]
+   status: string
+   sellerDecisionNote?: string | null
+}
+
+function CollateralPanel({ rental }: { rental: RentalRecord }) {
+   const [offers, setOffers] = useState<CollateralOffer[]>([])
+   const [loading, setLoading] = useState(false)
+   const [saving, setSaving] = useState(false)
+   const [itemName, setItemName] = useState('')
+   const [itemType, setItemType] = useState('Zargarlik buyumi')
+   const [condition, setCondition] = useState('')
+   const [estimatedValue, setEstimatedValue] = useState('')
+   const [description, setDescription] = useState('')
+   const [photo, setPhoto] = useState('')
+   const [ownershipConfirmed, setOwnershipConfirmed] = useState(false)
+
+   async function loadOffers() {
+      setLoading(true)
+      try {
+         const res = await fetch(`/api/rentals/${rental.id}/collateral`, { cache: 'no-store' })
+         const data = await res.json().catch(() => [])
+         if (res.ok) setOffers(Array.isArray(data) ? data : [])
+      } catch {
+         toast.error('Garov ma’lumotlarini yuklab bo‘lmadi.')
+      } finally {
+         setLoading(false)
+      }
+   }
+
+   useEffect(() => { loadOffers() }, [rental.id])
+
+   async function submitOffer(e: React.FormEvent) {
+      e.preventDefault()
+      if (!photo || !ownershipConfirmed) {
+         toast.error('Buyum rasmi va egalik tasdig‘ini kiriting.')
+         return
+      }
+      setSaving(true)
+      try {
+         const res = await fetch(`/api/rentals/${rental.id}/collateral`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+               itemName, itemType, condition, estimatedValue: Number(estimatedValue),
+               description, photos: [photo], ownershipConfirmed,
+            }),
+         })
+         const data = await res.json().catch(() => ({}))
+         if (!res.ok) throw new Error(data.error || 'Garov taklifini yuborib bo‘lmadi.')
+         toast.success('Garov taklifi yuborildi. Sotuvchi ko‘rib chiqadi.')
+         setItemName(''); setCondition(''); setEstimatedValue(''); setDescription(''); setPhoto('')
+         await loadOffers()
+      } catch (error: any) {
+         toast.error(error?.message || 'Xatolik yuz berdi.')
+      } finally {
+         setSaving(false)
+      }
+   }
+
+   function readPhoto(file?: File) {
+      if (!file) return
+      if (file.size > 5 * 1024 * 1024) {
+         toast.error('Rasm hajmi 5 MB dan oshmasin.')
+         return
+      }
+      const reader = new FileReader()
+      reader.onload = () => setPhoto(String(reader.result || ''))
+      reader.readAsDataURL(file)
+   }
+
+   const activeOffer = offers.find((offer) => offer.status === 'SUBMITTED' || offer.status === 'ACCEPTED')
+   const statusLabels: Record<string, string> = {
+      SUBMITTED: 'Ko‘rib chiqilmoqda',
+      ACCEPTED: 'Qabul qilindi',
+      REJECTED: 'Rad etildi',
+      CHANGES_REQUESTED: 'O‘zgartirish so‘raldi',
+   }
+
+   return (
+      <div className="mt-4 rounded-xl border bg-muted/20 p-4 space-y-3">
+         <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold text-sm flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /> Buyum garovi</p>
+            <Badge variant="outline">Naqd pul garovi emas</Badge>
+         </div>
+         <p className="text-xs text-muted-foreground">
+            Garov sifatida o‘zingizga tegishli buyumni taklif qilishingiz mumkin. Sotuvchi uni qabul qilishga majbur emas.
+            Qimmatbaho buyumlarni faqat platformaning tasdiqlangan, xavfsiz saqlash jarayoni mavjud bo‘lsa topshiring.
+         </p>
+         {loading ? <p className="text-xs text-muted-foreground">Garov ma’lumotlari yuklanmoqda...</p> : (
+            <>
+               {offers.map((offer) => (
+                  <div key={offer.id} className="rounded-lg border bg-background p-3 text-xs space-y-1">
+                     <div className="flex flex-wrap justify-between gap-2">
+                        <strong>{offer.itemName} · {offer.itemType}</strong>
+                        <Badge variant={offer.status === 'ACCEPTED' ? 'default' : 'outline'}>{statusLabels[offer.status] || offer.status}</Badge>
+                     </div>
+                     <p className="text-muted-foreground">Taxminiy qiymati: {formatPrice(offer.estimatedValue)}</p>
+                     {offer.sellerDecisionNote && <p>{offer.sellerDecisionNote}</p>}
+                  </div>
+               ))}
+               {rental.status === 'PENDING' && !activeOffer && (
+                  <form onSubmit={submitOffer} className="grid gap-3 sm:grid-cols-2">
+                     <div className="space-y-1"><Label>Buyum nomi</Label><Input required value={itemName} onChange={(e) => setItemName(e.target.value)} placeholder="Masalan, uzuk" /></div>
+                     <div className="space-y-1"><Label>Buyum turi</Label><Input required value={itemType} onChange={(e) => setItemType(e.target.value)} /></div>
+                     <div className="space-y-1"><Label>Taxminiy qiymati (so‘m)</Label><Input required type="number" min="1" value={estimatedValue} onChange={(e) => setEstimatedValue(e.target.value)} /></div>
+                     <div className="space-y-1"><Label>Holati</Label><Input required value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="Yangi, ishlatilgan..." /></div>
+                     <div className="sm:col-span-2 space-y-1"><Label>Qo‘shimcha ma’lumot</Label><Textarea value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+                     <div className="sm:col-span-2 space-y-1">
+                        <Label>Buyum rasmi</Label>
+                        <Input type="file" accept="image/*" required onChange={(e) => readPhoto(e.target.files?.[0])} />
+                        {photo && <img src={photo} alt="Garov buyumi" className="h-24 w-24 rounded-lg object-cover border" />}
+                     </div>
+                     <label className="sm:col-span-2 flex items-start gap-2 text-xs">
+                        <input type="checkbox" checked={ownershipConfirmed} onChange={(e) => setOwnershipConfirmed(e.target.checked)} />
+                        Buyum menga tegishli ekanini tasdiqlayman.
+                     </label>
+                     <Button type="submit" disabled={saving} className="sm:col-span-2">{saving ? 'Yuborilmoqda...' : 'Garov taklifini yuborish'}</Button>
+                  </form>
+               )}
+            </>
+         )}
+      </div>
+   )
 }
 
 export default function MyRentalsPage() {
@@ -227,6 +362,7 @@ export default function MyRentalsPage() {
                         )}
                      >
                         <CardContent className="p-4 sm:p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                           <div className="w-full">
                            <div className="flex items-start sm:items-center gap-4">
                               <div className="relative h-20 w-20 rounded-lg overflow-hidden bg-muted shrink-0 border">
                                  {rental.productImage ? (
@@ -383,6 +519,8 @@ export default function MyRentalsPage() {
                                  )}
                               </div>
                            </div>
+                           <CollateralPanel rental={rental} />
+                        </div>
                         </CardContent>
                      </Card>
                   )

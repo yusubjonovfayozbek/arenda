@@ -503,7 +503,53 @@ model Rental {
   @@index([customerEmail])
   @@index([customerPhone])
   @@index([productId, startDate, endDate])
+  collateralOffers RentalCollateralOffer[]
+  custodyRecords   RentalCustodyRecord[]
+
   @@index([paymentStatus])
+}
+
+model RentalCollateralOffer {
+  id                  String   @id @default(cuid())
+  rentalId            String
+  rental              Rental   @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  itemName            String
+  itemType            String
+  description         String?
+  condition           String
+  estimatedValue      Float
+  photos              String[]
+  ownershipConfirmed  Boolean  @default(false)
+  status              String   @default("SUBMITTED")
+  sellerDecisionNote  String?
+  reviewedBy          String?
+  reviewedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([rentalId])
+  @@index([status])
+}
+
+model RentalCustodyRecord {
+  id              String   @id @default(cuid())
+  rentalId        String
+  rental          Rental   @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  assetType       String
+  storageCode     String
+  conditionNotes  String?
+  photos          String[]
+  receivedAt      DateTime @default(now())
+  receivedBy      String
+  releasedAt      DateTime?
+  releasedTo      String?
+  releaseNotes    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([rentalId])
+  @@unique([storageCode])
+  @@index([assetType])
 }
 
 model PlatformSettings {
