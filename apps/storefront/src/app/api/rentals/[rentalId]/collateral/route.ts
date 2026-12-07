@@ -16,8 +16,8 @@ function isRenter(rental: any, user: any) {
 
 async function isSeller(rental: any, user: any) {
    if (!rental.ownerId) return false
-   const owner = await prisma.owner.findFirst({
-      where: { id: rental.ownerId, userId: user.id },
+   const owner = await prisma.sellerProfile.findFirst({
+      where: { ownerId: rental.ownerId, userId: user.id },
       select: { id: true },
    })
    return Boolean(owner)
